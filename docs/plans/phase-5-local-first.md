@@ -1,0 +1,88 @@
+# Phase 5 "Local First": Implementation Plan
+
+**Branch:** `phase-5-local-first` · **Started:** 2026-11-15 · **Spec:** [functions/10-build-roadmap.md](../../functions/10-build-roadmap.md) (Phase 5, D7), [functions/08-onboarding.md](../../functions/08-onboarding.md) (D9), [functions/02-hive.md](../../functions/02-hive.md) (D9, the Treasurer), [functions/04-connections.md](../../functions/04-connections.md)
+
+**Goal:** a free model on the user's own computer does the work it can, so the paid engines are kept for the rest. It was the user's suggestion (2026-11-15). In the Phase 5 demo:
+1. On a fresh setup, the app offers a free local model. With the user's yes, it gets Ollama, reads the computer's hardware, picks a model that runs well there, downloads it with progress, checks that it works, and adds it as a provider.
+2. A goal runs with its light cards on the local model and its harder work on Claude Code; every run says which and why.
+3. The Budgets screen and the "while you were away" digest show what the local model saved in tokens and money.
+
+Like Phases 1–4, every step ends in something that works and is tested, and core services are built test-first. Nothing is downloaded without the user's yes, naming what, how big and its licence.
+
+## Starting point (2026-11-15)
+
+- **Already there (v0.0.4):**
+  - **Setup wizard:** its Engines step only tells the user to install Ollama by hand (`SetupWizard.tsx`). The install dialog (`EngineInstall.tsx` → `main/engine-install.ts`) shows the exact command, runs it without a shell on a yes, and streams its output.
+  - **Providers:** an Ollama preset (`127.0.0.1:11434/v1`) lists models through the OpenAI-style `/v1/models`. Nothing calls Ollama's own API (`/api/tags`, `/api/pull`, `/api/show`, `/api/ps`). Providers have no context length or tool check; OpenCode's config assumes tools and 128K context for every model.
+  - **Routing:** the Treasurer sends light work to a free local model first: the Scout, Ask the Brain, and low-priority cards on their first try. Retries and harder work go to stronger engines. The learning router records outcomes per engine, tier and effort, not per model.
+  - **Reusable pieces:**
+    - meaning search's model download (resume, stall timeout, SHA-256 check, progress);
+    - the container image pull (line progress, cancel);
+    - the update checker's progress;
+    - the fake Ollama server in `providers.spec.ts`.
+  - **Missing:** no hardware detection anywhere, and nothing shows savings.
+- **On this computer:**
+  - **Hardware:** an RTX 4070 Laptop GPU (8 GB), 31 GB RAM, Windows 11.
+  - **Ollama:** 0.40.11 is installed (by the user, how is unknown), with `qwen3:8b`, `qwen3-8b-16k` and `flint:40b`.
+  - **`flint:40b` checked by hand (2026-11-15):** it writes about 30–40 tokens a second and reads about 300, split 74% RAM / 26% GPU, with a ~30 s first load.
+- **About Ollama itself** (researched 2026-11-15, sources in the step notes below):
+  - **Releases and licence:** MIT; releases come several times a week. The newest at least 14 days old is **v0.40.13** (2026-10-28). Every release publishes `sha256sum.txt`, and GitHub gives each file a SHA-256 digest too.
+  - **The official Windows installer doesn't fit our rules:** after installing, it starts its tray app through `cmd.exe`, and the app updates itself. That breaks the no-shell rule and the pinned version.
+  - **The portable archives do fit:** Windows `ollama-windows-amd64.zip` (~1.6 GB with NVIDIA libraries), Linux `ollama-linux-<arch>.tar.zst` (~1.5 GB) and macOS `ollama-darwin.tgz` (~190 MB, CLI only). They run as `ollama serve`, spawned directly, with no tray, no autostart and no self-update.
+  - **Models can't be pinned by version:** they are pulled by name and tag. What the app can pin is the digest Ollama reports after the pull.
+
+## Steps
+
+### Milestone A: A local model, set up for the user
+
+| Step | What | Where | Done when |
+|---|---|---|---|
+| A1 | **Hardware check** (plain code, nothing leaves the computer): graphics card and its memory, RAM, free disk space, operating system and CPU type.<br>• NVIDIA: `nvidia-smi`, spawned without a shell.<br>• Windows: the display adapter's registry `qwMemorySize`, not WMI's `AdapterRAM`, which stops at 4 GB.<br>• AMD on Linux: `mem_info_vram_total` in sysfs.<br>• Apple Silicon: shared memory from `hw.memsize`.<br>• Free disk space: `fs.statfs`.<br>Every source is optional; the result says what it couldn't read. | `desktop` (main), `shared` | Unit tests with recorded outputs from each source (NVIDIA, AMD, Apple, no GPU, a tool missing, a 4 GB WMI cap); a real check on this PC matches the RTX 4070 and 8 GB |
+| A2 | **The model table:** a list the app ships, mapping hardware to one tool-capable model.<br>• Each entry: name and tag, download size, licence, the memory it needs, which tier of work it takes, and a "checked by a person" flag (like the engine presets).<br>• Only models at least 14 days old, with an open licence, that report the `tools` capability.<br>• Prefers models that fit the graphics memory, then mixture-of-experts models that split well with RAM.<br>• Entries are checked on this PC where they fit; others stay "untested" until someone runs them.<br>• A plain-words reason for the pick ("fits your 8 GB graphics card and 31 GB RAM"). | `harness` (pure code) | Unit tests: every tier of hardware gets a sensible pick, a smaller fallback and a reason; too little disk space or memory → no pick, with why |
+| A3 | **Ollama, found or fetched:**<br>• **Found:** a running Ollama on `127.0.0.1:11434` (`/api/version`) is used as it is, if its version is new enough.<br>• **Fetched** (the user's yes, naming version, size, licence and where it goes): the pinned portable archive is downloaded from GitHub with resume and progress, and checked against both `sha256sum.txt` and GitHub's digest (on Windows also the `Ollama Inc.` signature). It is unpacked into the app's own folder and started as `ollama serve` on loopback only, without a shell. The app starts it when needed, stops it when it quits, and never adds it to startup.<br>• **Updates:** the app's own updates bring a newer pinned Ollama. | `desktop` (main), `workspace`-style process code | Unit tests: checksum mismatch refuses, an interrupted download resumes, a version too old asks to update, a server that won't start explains why; e2e with a fake release server and a fake `ollama` |
+| A4 | **The model, pulled and checked:**<br>• `/api/pull` with streamed progress and cancel. Afterwards the digest is recorded and `/api/show` must list `tools`.<br>• The app makes its own copy with the context length set for this computer (`/api/create`, e.g. `insectoids-flint-40b` with 32K), since OpenAI-style calls can't set it.<br>• **The check:** a short speed test and one tool call. `/api/ps` then shows the GPU/RAM split.<br>• **Fallbacks:** too slow → offer the next smaller model from the table; failing → say so in words and keep nothing half-done. | `desktop` (main), `harness` | Unit tests against a fake Ollama API (pull progress, missing `tools`, slow answers, errors); a real pull and check on this PC with the user's yes |
+| A5 | **Wired in:**<br>• The local model becomes the Ollama provider, with its context length and tool support stored. OpenCode's config uses them instead of the fixed 128K.<br>• OpenCode must be installed (npm); the step installs it with the existing consent dialog when it's missing.<br>• **Setup:** the Engines step makes the offer, with sizes. "Not now" puts it on the finish-setup checklist.<br>• **Settings → Local model:** what's running, the hardware found, the GPU/RAM split, check again, switch model, remove a model (with its size), stop or start Ollama. | `desktop` (main, renderer), `shared`, `harness` | e2e with the fake Ollama: the whole setup flow, "not now", switching and removing; axe in both themes |
+
+### Milestone B: The right work goes local, and the savings show
+
+| Step | What | Where | Done when |
+|---|---|---|---|
+| B1 | **Which work goes local:**<br>• The model table's tier decides what a model may take (e.g. a strong local model may take normal-priority documentation and test cards, not only low-priority ones).<br>• The learning router also learns per model, not only per engine, so a weak result sends that kind of work back to the paid engines on its own.<br>• The Queen and Inspector stay on paid engines. | `harness` | Unit tests: routes by tier, learning moves work away after failures, retries never go back to the local model |
+| B2 | **Savings shown:**<br>• Each local run is priced at what the paid route would have cost (the route the Treasurer would otherwise have picked), counted as "saved".<br>• Budgets gets a "Saved by your local model" figure (tokens and money, per day and per goal), and the digest gets one line.<br>• Estimates are marked as estimates. | `harness`, `brain`, `desktop` | Unit tests for the arithmetic; e2e: after a scripted goal with local runs, Budgets and the digest show the saving |
+
+### Milestone C: Release
+
+| Step | What | Where | Done when |
+|---|---|---|---|
+| C1 | **Phase 5 demo** (the goal at the top) on this PC, with a throwaway setup: the local model offered, picked, pulled or found, checked and used for a goal's light cards, then the savings shown. Claude Code runs need a cost estimate and the user's yes first | — | All three parts pass end to end |
+| C2 | **Release v0.0.5**, then merge into main, as before | CI | Draft release checked and published by the user |
+
+## Decisions for the user
+
+Asked 2026-11-15 (answers recorded here when given):
+
+1. **How the app gets Ollama when it isn't installed:**
+   - **(a) recommended:** the pinned portable version, checked twice and run by the app (no tray, no autostart, no self-update).
+   - **(b)** Ollama's official installer, which breaks the no-shell rule and updates itself.
+   - **(c)** only show the download page.
+   
+   An Ollama that's already installed (like this PC's) is used as it is.
+2. **Where models are stored:** Ollama's usual folder (`~/.ollama`), shared with any Ollama the user runs themselves (recommended: nothing is downloaded twice), or inside the app's own data folder (removed with the app).
+3. **The first model table:** candidates from the 2026-11-15 research, by hardware. Each still has to pass the check (A2, A4):
+   - no usable graphics card: a small 4B model;
+   - 6–8 GB graphics memory: `qwen3:8b` today, and `mimo-v2.6:9b` once it is 14 days old (around 2026-11-22);
+   - 8 GB with 32 GB RAM: `flint:40b` (already checked by hand here);
+   - 16 GB: a 24B coder;
+   - 24 GB or more: `qwen3-coder:30b` or `qwen3.8:27b`.
+4. **What may go local at first:** today's light work only (the Scout, Ask the Brain, low-priority cards), widening only by the model's tier and what the learning router sees (recommended), or also normal-priority documentation and test cards from the start.
+
+## Not in Phase 5 (by design)
+
+- LM Studio or other local servers set up by the app (they can still be added as providers by hand).
+- Bundling Node or OpenCode inside the app (OpenCode still needs npm on the computer).
+- Fine-tuning or training local models.
+- Calendar and mail through Google sign-in (set aside in Phase 4).
+
+## Progress
+
+- **Started 2026-11-15:** branch `phase-5-local-first` created from `main` at v0.0.4 + the Phase 5 roadmap entry (`2fd4fee`). This plan was written from the user's suggestion (08-D9), a map of the existing setup, provider and routing code, and research on installing Ollama safely (portable archives, checksums, the HTTP API, hardware detection without new dependencies).
