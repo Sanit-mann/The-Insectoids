@@ -88,3 +88,20 @@ The questions as asked:
 ## Progress
 
 - **Started 2026-11-15:** branch `phase-5-local-first` created from `main` at v0.0.4 + the Phase 5 roadmap entry (`2fd4fee`). This plan was written from the user's suggestion (08-D9), a map of the existing setup, provider and routing code, and research on installing Ollama safely (portable archives, checksums, the HTTP API, hardware detection without new dependencies).
+- **A1 Hardware check: done (2026-11-15).**
+  - **What was built:** the contract `packages/shared/src/hardware-api.ts` (`HardwareInfo`, `GpuInfo`) and the check `apps/desktop/src/main/hardware.ts`.
+  - **Checks:** unit tests 1426 pass, 7 skipped; lint and typecheck are clean. There was no e2e run: nothing on screen or over IPC changed yet. The check is wired into setup and Settings in A5.
+  - **What it reads,** with plain code, every program started without a shell:
+    - NVIDIA: `nvidia-smi` for name, memory, compute capability and driver.
+    - Windows: the display adapters' registry entries through `reg.exe` (names, plus `qwMemorySize` with the older `MemorySize` as a fallback). WMI's `AdapterRAM` is not used: it stops at 4 GB.
+    - Linux: `/sys/class/drm` (vendor, AMD graphics memory).
+    - Apple silicon: the shared memory. Intel Macs are told models run on the processor.
+    - RAM and CPU from Node; free space with `fs.statfs` at Ollama's models folder, or the nearest folder that exists.
+  - **What it decides per card:** whether Ollama can use it, with the reason in words.
+    - NVIDIA: compute capability 5.0+, and driver 550+ (570+ for 5.0–6.2).
+    - AMD: the RX 7600 and newer and the PRO W7500–W7900 are supported; others are "unknown".
+    - Built-in graphics (AMD Radeon Graphics, Intel UHD) are never used.
+    - Virtual display adapters are left out.
+  - **Results:** cards come back best first. Every source that can't be read becomes a plain-words note, and the rest still counts. `hardwareSummary` gives one line for the UI.
+  - **The real check on this PC** (opt-in test, `INSECTOIDS_REAL_HARDWARE=1`): "NVIDIA GeForce RTX 4070 Laptop GPU with 8 GB, 31 GB RAM, 562 GB free". The RTX 4070 is usable (compute capability 8.9, driver 616.92); the Radeon built into the Ryzen 9 7940HS is set aside. No notes; about 0.1 s.
+  - **Tests:** recorded outputs from this PC, plus Linux AMD (a card and a built-in chip), NVIDIA over sysfs, Apple silicon, an Intel Mac, old NVIDIA cards and drivers, `[N/A]` fields, registry QWORD/DWORD/binary values, virtual adapters, no `nvidia-smi`, nothing readable at all, and `OLLAMA_MODELS`.

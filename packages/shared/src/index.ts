@@ -14,3 +14,4 @@ export * from './background-api';
 export * from './export-api';
 export * from './update-api';
 export * from './container-api';
+export * from './hardware-api';
