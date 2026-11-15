@@ -59,7 +59,9 @@ Like Phases 1–4, every step ends in something that works and is tested, and co
 
 ## Decisions for the user
 
-Asked 2026-11-15 (answers recorded here when given):
+Decided 2026-11-15: the user chose the recommended answer to all four. Ollama comes as the pinned portable version run by the app. Models go in Ollama's usual folder. Light work goes local first, then widens by tier and learning. The candidate model table is accepted, each entry still checked before it ships.
+
+The questions as asked:
 
 1. **How the app gets Ollama when it isn't installed:**
    - **(a) recommended:** the pinned portable version, checked twice and run by the app (no tray, no autostart, no self-update).
