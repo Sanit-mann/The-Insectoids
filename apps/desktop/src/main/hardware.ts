@@ -2,7 +2,9 @@ import { execFile } from 'node:child_process';
 import { readFile, readdir, statfs } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { GpuInfo, HardwareInfo } from '@insectoids/shared';
+import { type GpuInfo, type HardwareInfo, primaryGpu } from '@insectoids/shared';
+
+export { primaryGpu };
 
 /**
  * The hardware check (Phase 5 A1; Onboarding 08-D9): what this computer can run, read with plain code.
@@ -235,10 +237,6 @@ export function sortGpus(gpus: GpuInfo[]): GpuInfo[] {
   return [...gpus].sort((a, b) => rank[a.ollama] - rank[b.ollama] || Number(a.integrated) - Number(b.integrated) || (b.memoryBytes ?? 0) - (a.memoryBytes ?? 0));
 }
 
-/** The card a model would run on: the best one Ollama can (or may) use, never a built-in one. */
-export function primaryGpu(info: Pick<HardwareInfo, 'gpus'>): GpuInfo | null {
-  return info.gpus.find((g) => g.ollama !== 'no' && !g.integrated) ?? null;
-}
 
 async function nvidia(d: HardwareDeps, notes: string[]): Promise<GpuInfo[]> {
   const candidates = d.platform === 'win32' ? [path.win32.join(d.env['SystemRoot'] || 'C:\\Windows', 'System32', 'nvidia-smi.exe'), 'nvidia-smi'] : ['nvidia-smi'];

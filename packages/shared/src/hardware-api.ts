@@ -47,3 +47,8 @@ export const HardwareInfoSchema = z.object({
   checkedAt: z.number(),
 });
 export type HardwareInfo = z.infer<typeof HardwareInfoSchema>;
+
+/** The card a model would run on: the best one Ollama can (or may) use, never one built into the processor. */
+export function primaryGpu(info: Pick<HardwareInfo, 'gpus'>): GpuInfo | null {
+  return info.gpus.find((g) => g.ollama !== 'no' && !g.integrated) ?? null;
+}

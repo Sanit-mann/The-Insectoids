@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { pickLocalModel } from '@insectoids/harness';
 import {
   DISPLAY_CLASS_KEY,
   type HardwareDeps,
@@ -240,5 +241,8 @@ describe.skipIf(!process.env['INSECTOIDS_REAL_HARDWARE'])('the real computer', (
     expect(h.disk?.freeBytes ?? 0).toBeGreaterThan(0);
     const want = process.env['INSECTOIDS_REAL_HARDWARE_GPU'];
     if (want) expect(primaryGpu(h)?.name).toContain(want);
+    // The model table's pick for this computer (A2).
+    const r = pickLocalModel(h, { today: new Date().toISOString().slice(0, 10) });
+    console.log(`Pick: ${r.pick?.entry.id ?? 'none'} (${r.pick?.reason ?? r.why}); fallback: ${r.fallback?.entry.id ?? 'none'}`);
   });
 });

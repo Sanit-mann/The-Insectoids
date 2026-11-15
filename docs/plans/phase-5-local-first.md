@@ -105,3 +105,28 @@ The questions as asked:
   - **Results:** cards come back best first. Every source that can't be read becomes a plain-words note, and the rest still counts. `hardwareSummary` gives one line for the UI.
   - **The real check on this PC** (opt-in test, `INSECTOIDS_REAL_HARDWARE=1`): "NVIDIA GeForce RTX 4070 Laptop GPU with 8 GB, 31 GB RAM, 562 GB free". The RTX 4070 is usable (compute capability 8.9, driver 616.92); the Radeon built into the Ryzen 9 7940HS is set aside. No notes; about 0.1 s.
   - **Tests:** recorded outputs from this PC, plus Linux AMD (a card and a built-in chip), NVIDIA over sysfs, Apple silicon, an Intel Mac, old NVIDIA cards and drivers, `[N/A]` fields, registry QWORD/DWORD/binary values, virtual adapters, no `nvidia-smi`, nothing readable at all, and `OLLAMA_MODELS`.
+- **A2 Model table: done (2026-11-15).**
+  - **What was built:** `packages/harness/src/local/models.ts` (`LOCAL_MODELS`, `pickLocalModel`, `placeModel`), pure code. `primaryGpu` moved to `shared` so the main process and the harness share one definition.
+  - **Checks:** unit tests 1438 pass, 7 skipped; lint and typecheck are clean. No e2e: nothing on screen yet.
+  - **Measured on this PC first** (local runs, nothing spent):
+    - Ollama put only 5.9 GB of a model on the 8 GB card.
+    - `qwen3:8b` holds 7.3 GB at 16K context (80% on the card) and 9.6 GB at 32K.
+    - `flint:40b` holds 21.6 GB at both 16K and 32K (23–26% on the card).
+    - Both list `tools` in `/api/show`.
+  - **The table** (decided 2026-11-15), each entry with:
+    - Ollama tag, maker, licence (Apache-2.0 or MIT), download size, memory at its context length, design (dense or mixture-of-experts);
+    - rank, tier of work, date listed, and "checked by a person" with the pulled digest.
+  - **The entries:**
+    - `flint:40b` and `qwen3:8b`: checked here.
+    - `qwen3-coder:30b`, `devstral:24b` and `qwen3:4b`: untested, memory estimated.
+    - `mimo-v2.6:9b`: untested, and it qualifies on 2026-11-22 under the 14-day rule.
+    - `qwen3.8:27b` stays out until its licence is confirmed (Ollama's page doesn't state it).
+  - **The pick:** the best-ranked model that fits.
+    - Ollama really uses about 90% of the card minus 1.5 GB.
+    - The system keeps at least 6 GB or a quarter of RAM.
+    - Mixture-of-experts models may split with RAM; dense models only with 75% or more on the card.
+    - With no usable card, small models only. Apple silicon gets about two thirds of its shared memory.
+    - The download plus 2 GB (plus Ollama when it's missing) must fit the free disk.
+    - The result: a reason in words, a smaller fallback, every option, the models still waiting (with the date they qualify), or why nothing fits.
+  - **On this PC:** `flint:40b`, split 26% card / 74% RAM, close to what Ollama really did. Fallback `qwen3:8b` (78% on the card, measured 80%).
+  - **Tests:** this PC, 8 GB with 16 GB RAM, 24 GB with 64 GB, a 12 GB card on either side of the 14-day boundary, no usable card, too little RAM, an NVIDIA card Ollama may not use, Apple silicon 36 and 16 GB, too little disk (with and without Ollama to fetch), unknown free space, the dense 75% rule, and the table's own rules.
