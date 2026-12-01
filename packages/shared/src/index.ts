@@ -16,3 +16,4 @@ export * from './update-api';
 export * from './container-api';
 export * from './hardware-api';
 export * from './ollama-api';
+export * from './local-model-api';
