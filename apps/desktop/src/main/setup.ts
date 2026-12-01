@@ -32,6 +32,8 @@ export interface SetupDeps {
   userDataDir: string;
   /** Switched-on API providers (C5). */
   providers: () => number;
+  /** A free local model is set up and switched on (Phase 5 A5). */
+  localModel?: () => boolean;
   /** e2e: the scripted test engine counts as a working engine. */
   countScriptedEngine: boolean;
   /** Tests: replace git for the practice project. */
@@ -87,6 +89,7 @@ export function registerSetupIpc(d: SetupDeps): void {
         hasProject: Boolean(snap?.project),
         providers,
         sampleStarted: Boolean(s.sample),
+        localModel: d.localModel?.() ?? false,
       }),
     });
   };

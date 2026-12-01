@@ -5,6 +5,8 @@ import { type Server, createServer } from 'node:http';
 import { type AddressInfo, createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 /**
  * A fake Ollama release for e2e (Phase 5 A3), served on 127.0.0.1 (INSECTOIDS_E2E_OLLAMA_RELEASE):
@@ -17,20 +19,17 @@ import { join } from 'node:path';
 export const FAKE_SCRIPT = 'ollama-fake.cjs';
 export const ARCHIVE = 'ollama-e2e.tgz';
 
-/** The fake `ollama`. FAKE_OLLAMA_FAIL=port makes it fail like Ollama does when the port is taken. */
+/** The fake `ollama` in the archive: the full fake API (fake-ollama-server.cjs), with this release's defaults. */
+const FAKE_SERVER_SOURCE = readFileSync(fileURLToPath(new URL('./fake-ollama-server.cjs', import.meta.url)), 'utf8');
 function fakeOllamaSource(version: string, fail: boolean): string {
-  return `'use strict';
-const http = require('node:http');
-if (process.argv[2] !== 'serve') { console.log('ollama version is ${version}'); process.exit(0); }
-${fail ? `console.error('Error: listen tcp ' + process.env.OLLAMA_HOST + ': bind: address already in use'); process.exit(1);` : ''}
-const [host, port] = (process.env.OLLAMA_HOST || '127.0.0.1:11434').split(':');
-if (host !== '127.0.0.1') { console.error('refusing a non-loopback host'); process.exit(3); }
-http.createServer((req, res) => {
-  if (req.url === '/api/version') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ version: '${version}' })); return; }
-  res.statusCode = 404; res.end('404 page not found');
-}).listen(Number(port), host);
-`;
+  const lines = [`process.env.FAKE_OLLAMA_VERSION = process.env.FAKE_OLLAMA_VERSION || ${JSON.stringify(version)};`];
+  if (fail) lines.push("process.env.FAKE_OLLAMA_FAIL_START = '1';");
+  return FAKE_SERVER_SOURCE.replace("'use strict';", ["'use strict';", ...lines].join('\n'));
 }
+
+const { createFakeOllama } = createRequire(import.meta.url)('./fake-ollama-server.cjs') as {
+  createFakeOllama: (env: Record<string, string>) => { server: Server };
+};
 
 const systemTar = (): string => (process.platform === 'win32' ? join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'tar.exe') : process.platform === 'darwin' ? '/usr/bin/tar' : 'tar');
 const sha = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
@@ -139,17 +138,12 @@ export async function startFakeRelease(o: ReleaseOptions = {}): Promise<FakeRele
   };
 }
 
-/** A stand-in for the user's own Ollama, already running on the address (answers /api/version). */
-export async function startUserOllama(port: number, version: string): Promise<{ close(): Promise<void> }> {
-  const server = createServer((req, res) => {
-    if (req.url === '/api/version') {
-      res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({ version }));
-      return;
-    }
-    res.statusCode = 404;
-    res.end();
-  });
+/**
+ * A stand-in for the user's own Ollama, already running on the address: the full fake API (fake-ollama-server.cjs)
+ * in-process. `env` steers it like the FAKE_OLLAMA_* variables (e.g. models already there).
+ */
+export async function startUserOllama(port: number, version: string, env: Record<string, string> = {}): Promise<{ close(): Promise<void> }> {
+  const { server } = createFakeOllama({ FAKE_OLLAMA_VERSION: version, ...env });
   await new Promise<void>((r) => server.listen(port, '127.0.0.1', r));
   return {
     close: () =>

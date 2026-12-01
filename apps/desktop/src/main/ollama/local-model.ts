@@ -82,6 +82,22 @@ export class LocalModelSetup {
     return this.#state;
   }
 
+  /** A setup refused before it started (the model doesn't fit, Ollama couldn't be fetched), said like any failure. */
+  refuse(model: string, message: string, fallback: LocalModelFallback | null = null): LocalModelState {
+    if (this.#busy) return this.#state;
+    return this.#set({ status: 'failed', model, progress: null, result: null, fallback, message });
+  }
+
+  /** Shown while something before the setup runs (fetching Ollama). */
+  preparing(model: string, message: string): LocalModelState {
+    if (this.#busy) return this.#state;
+    return this.#set({ status: 'checking', model, progress: null, result: null, fallback: null, message });
+  }
+
+  get busy(): boolean {
+    return this.#busy !== null;
+  }
+
   cancel(): LocalModelState {
     this.#abort?.abort();
     return this.#state;
@@ -240,7 +256,7 @@ export class LocalModelSetup {
     const model = entry.id;
     const copy = copyName(model);
     const fallback: LocalModelFallback | null = fallbackEntry
-      ? { model: fallbackEntry.id, label: fallbackEntry.label, downloadBytes: fallbackEntry.downloadBytes, licence: fallbackEntry.licence }
+      ? { model: fallbackEntry.id, label: fallbackEntry.label, downloadBytes: Math.round(fallbackEntry.downloadBytes), licence: fallbackEntry.licence }
       : null;
     const ac = new AbortController();
     this.#abort = ac;

@@ -88,6 +88,17 @@ describe('per-run config (OpenCode 2.2.6)', () => {
     expect(ro['permissions']).toEqual(hivePermissions(['brain']));
   });
 
+  it('uses the provider’s real context length and tool support when known (the local model), else 128K and tools', () => {
+    const models = (c: Json) => Object.values(c['providers']['hive-or'].models as Record<string, Json>);
+    for (const m of models(buildOpenCodeConfig({ baseUrl: BROKER, tiers, mcpServers: {}, readOnly: false }) as Json)) {
+      expect(m).toMatchObject({ capabilities: { tools: true }, limit: { context: 128_000, output: 16_000 } });
+    }
+    const local = buildOpenCodeConfig({ baseUrl: BROKER, tiers, limits: { contextLength: 16_384, tools: true }, mcpServers: {}, readOnly: false }) as Json;
+    for (const m of models(local)) expect(m).toMatchObject({ capabilities: { tools: true }, limit: { context: 16_384, output: 4_096 } });
+    const noTools = buildOpenCodeConfig({ baseUrl: BROKER, tiers, limits: { contextLength: 200_000, tools: false }, mcpServers: {}, readOnly: false }) as Json;
+    for (const m of models(noTools)) expect(m).toMatchObject({ capabilities: { tools: false }, limit: { context: 200_000, output: 16_000 } });
+  });
+
   it('refuses any value OpenCode would rewrite ({env:…} / {file:…})', () => {
     const evil = { command: ['x'], environment: { INSECTOIDS_GUARD: '{"noGo":["{file:~/.ssh/id_rsa}"]}' } };
     expect(() => buildOpenCodeConfig({ baseUrl: BROKER, tiers, mcpServers: { hive: evil }, readOnly: false })).toThrow(/would replace/);

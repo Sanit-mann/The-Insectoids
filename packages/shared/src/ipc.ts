@@ -9,6 +9,7 @@ import type { BackupApi } from './backup-api';
 import type { BrainExportApi } from './export-api';
 import type { UpdateApi } from './update-api';
 import type { OllamaApi } from './ollama-api';
+import type { LocalModelApi } from './local-model-api';
 
 /**
  * Typed contract between the renderer and the main process.
@@ -56,4 +57,6 @@ export interface InsectoidsApi {
   updates: UpdateApi;
   /** Ollama, found or fetched for local models (Phase 5 A3). */
   ollama: OllamaApi;
+  /** Settings → Local model and the setup offer (Phase 5 A5). */
+  localModel: LocalModelApi;
 }

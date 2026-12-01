@@ -9,9 +9,9 @@ describe('finish-setup checklist (Onboarding 08-D2)', () => {
     const fresh = buildChecklist({ completed: false, engineReady: false, aboutAnswered: 0, hasProject: false });
     expect(fresh.filter((i) => i.done).map((i) => i.id)).toEqual(['preset']);
     const done = buildChecklist({ completed: true, engineReady: true, aboutAnswered: 2, hasProject: true });
-    expect(done.filter((i) => !i.done).map((i) => i.id)).toEqual(['backup', 'providers', 'sample-goal']);
+    expect(done.filter((i) => !i.done).map((i) => i.id)).toEqual(['backup', 'providers', 'sample-goal', 'local-model']);
     // C5: providers and the sample goal are real items now; the backup folder is still not built.
-    const all = buildChecklist({ completed: true, engineReady: true, aboutAnswered: 2, hasProject: true, providers: 1, sampleStarted: true });
+    const all = buildChecklist({ completed: true, engineReady: true, aboutAnswered: 2, hasProject: true, providers: 1, sampleStarted: true, localModel: true });
     expect(all.filter((i) => !i.done).map((i) => i.id)).toEqual(['backup']);
   });
 

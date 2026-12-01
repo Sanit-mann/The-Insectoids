@@ -28,6 +28,8 @@ export interface OpenCodeRunOptions {
   /** Upstream model id to use (one of the provider's tiers). */
   model: string;
   tiers: ModelTiers;
+  /** The provider's context length and tool support, when known. */
+  limits?: { contextLength: number; tools: boolean };
   /** The broker's LLM route and this run's pass. */
   baseUrl: string;
   pass: string;
@@ -55,6 +57,7 @@ export function runOpenCode(o: OpenCodeRunOptions): RunHandle {
       buildOpenCodeConfig({
         baseUrl: o.baseUrl,
         tiers: o.tiers,
+        ...(o.limits ? { limits: o.limits } : {}),
         mcpServers: o.mcpServers,
         readOnly: o.readOnly,
         ...(o.maxSteps ? { maxSteps: o.maxSteps } : {}),

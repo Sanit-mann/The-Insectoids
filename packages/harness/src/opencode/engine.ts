@@ -15,6 +15,8 @@ export interface ReadyProvider {
   label: string;
   local: boolean;
   models: ModelTiers;
+  /** Context length and tool support, when known (Phase 5 A5); otherwise OpenCode assumes 128K and tools. */
+  limits?: { contextLength: number; tools: boolean };
 }
 
 /**
@@ -91,6 +93,7 @@ export class OpenCodeEngine implements Engine {
           title: req.title ?? `${req.role} card`,
           model: req.route.model,
           tiers: provider.models,
+          ...(provider.limits ? { limits: provider.limits } : {}),
           baseUrl: ticket.baseUrl,
           pass: ticket.pass,
           local: provider.local,

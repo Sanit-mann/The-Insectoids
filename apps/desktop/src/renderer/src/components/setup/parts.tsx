@@ -155,7 +155,7 @@ export function BrainFolder({ state, showNote = true }: { state: SetupState; sho
 // ---- checklist ---------------------------------------------------------------------------------
 
 /** The phase this build is in: checklist items up to it can be done now (C5 made providers and the sample goal real). */
-export const CURRENT_PHASE = 2;
+export const CURRENT_PHASE = 5;
 
 /** The "finish setup" checklist (08-D2): what's done, what's left, what comes in a later phase. */
 export function Checklist({ items }: { items: readonly ChecklistItem[] }) {

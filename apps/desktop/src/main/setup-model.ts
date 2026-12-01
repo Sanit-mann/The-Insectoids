@@ -23,6 +23,8 @@ export function buildChecklist(i: {
   providers?: number;
   /** The sample goal was started (C5, 08-D8). */
   sampleStarted?: boolean;
+  /** A free local model is set up and switched on (Phase 5 A5, 08-D9). */
+  localModel?: boolean;
 }): ChecklistItem[] {
   return [
     { id: 'brain', label: 'Choose where the Brain lives', done: i.completed, phase: 1 },
@@ -33,6 +35,7 @@ export function buildChecklist(i: {
     { id: 'backup', label: 'Choose a backup folder for the Brain', done: false, phase: 2 },
     { id: 'providers', label: 'Add other AI providers or local models (optional)', done: (i.providers ?? 0) > 0, phase: 2 },
     { id: 'sample-goal', label: 'Try a sample goal on a practice project (optional)', done: i.sampleStarted ?? false, phase: 2 },
+    { id: 'local-model', label: 'Set up a free local model on this computer (optional)', done: i.localModel ?? false, phase: 5 },
   ];
 }
 

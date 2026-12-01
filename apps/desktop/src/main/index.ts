@@ -16,6 +16,11 @@ import {
   E2E_OLLAMA_RELEASE_ENV,
   E2E_UPDATE_FEED_ENV,
   OLLAMA_IPC,
+  LOCAL_MODEL_IPC,
+  E2E_HARDWARE_ENV,
+  HardwareInfoSchema,
+  type HardwareInfo,
+  EngineCardSchema,
   UPDATE_IPC,
   maintenanceCadenceId,
 } from '@insectoids/shared';
@@ -40,6 +45,9 @@ import { LlmRoute } from './llm-route';
 import { checkHardware, primaryGpu } from './hardware';
 import { OllamaManager, realOllamaDeps } from './ollama/manager';
 import { registerOllamaIpc } from './ollama-ipc';
+import { LocalModelSetup } from './ollama/local-model';
+import { LocalModelService } from './local-model-service';
+import { registerLocalModelIpc } from './local-model-ipc';
 import { ProvidersStore } from './providers';
 import { registerProvidersIpc } from './providers-ipc';
 import { ServicesStore, type UrlRules } from './services';
@@ -131,6 +139,8 @@ let webhooks: WebhookService | null = null;
 let updater: Updater | null = null;
 /** Ollama for local models (Phase 5 A3): found or fetched; stopped on quit only if the app started it. */
 let ollama: OllamaManager | null = null;
+/** Settings → Local model and the setup offer (Phase 5 A5). */
+let localModel: LocalModelService | null = null;
 /** Brain backups (Phase 3 A5): the host writes them; main tells it the folder at every start and on change. */
 const backupDirSync = createBackupDirSync({ dir: () => settings?.backupDir ?? join(app.getPath('userData'), 'backups'), log: (line) => console.log(line) });
 
@@ -471,6 +481,7 @@ function registerIpc(): void {
     backgroundChanged: renderTray,
     userDataDir: app.getPath('userData'),
     providers: () => providers?.all().filter((p) => p.enabled).length ?? 0,
+    localModel: () => localModel?.ready ?? false,
     // Under e2e the scripted test engine is the one that runs everything, so it counts as working.
     countScriptedEngine: isE2E,
     window: () => mainWindow,
@@ -563,6 +574,7 @@ function registerIpc(): void {
   });
   registerUpdateIpc({ updater: updater!, assertTrustedSender });
   registerOllamaIpc({ ollama: ollama!, assertTrustedSender });
+  registerLocalModelIpc({ service: localModel!, assertTrustedSender });
   // Container mode (Phase 4 D1): the setting and checks live in the Brain host, next to the hive that uses them.
   registerContainerIpc({ host: () => brainHost, assertTrustedSender });
   ipcMain.handle(IPC.brainStatus, (event) => {
@@ -707,11 +719,76 @@ if (!app.requestSingleInstanceLock()) {
         },
         onChange: (s) => {
           if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(OLLAMA_IPC.changed, s);
+          localModel?.push();
         },
         e2eReleaseBase: e2eOllamaRelease,
         log: (line) => console.log(line),
       }),
     );
+    const o = ollama;
+    const modelSetup = new LocalModelSetup({
+      baseUrl: () => o.url,
+      ensureRunning: () => o.ensureRunning(),
+      fetch: (input, init) => fetch(input, init),
+      onChange: () => localModel?.push(),
+      now: () => Date.now(),
+      log: (line) => console.log(line),
+    });
+    // Under e2e a fixed computer (INSECTOIDS_E2E_HARDWARE, or a 12 GB NVIDIA laptop with 32 GB RAM), never this one.
+    const e2eHardware = (): HardwareInfo => {
+      const raw = process.env[E2E_HARDWARE_ENV];
+      if (raw) return HardwareInfoSchema.parse(JSON.parse(raw));
+      const GIB = 1024 ** 3;
+      return {
+        os: 'win32',
+        arch: 'x64',
+        cpu: { model: 'Test CPU', cores: 16 },
+        ramBytes: 32 * GIB,
+        gpus: [
+          {
+            vendor: 'nvidia',
+            name: 'NVIDIA GeForce RTX 4080 Laptop GPU',
+            memoryBytes: 12 * GIB,
+            sharedMemory: false,
+            integrated: false,
+            ollama: 'yes',
+            ollamaWhy: null,
+            computeCapability: '8.9',
+            driverVersion: '616.92',
+            source: 'e2e',
+          },
+        ],
+        disk: { path: join(userData, 'ollama'), freeBytes: 500 * GIB },
+        notes: [],
+        checkedAt: Date.now(),
+      };
+    };
+    localModel = new LocalModelService({
+      ollama: o,
+      setup: modelSetup,
+      providers,
+      hardware: isE2E ? async () => e2eHardware() : () => checkHardware(),
+      today: () => new Date().toISOString().slice(0, 10),
+      dir: userData,
+      fetch: (input, init) => fetch(input, init),
+      opencode: async () => {
+        const h = brainHost;
+        if (!h || h.status.state !== 'ready') return null;
+        const card = await h.call('engineCard', { id: 'opencode' });
+        if (!card) return null;
+        const c = EngineCardSchema.parse(card);
+        return { state: c.state, message: c.message };
+      },
+      recheckEngines: async () => {
+        const h = brainHost;
+        if (h && h.status.state === 'ready') await h.call('command', { type: 'checkEngine' });
+      },
+      onChange: (view) => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(LOCAL_MODEL_IPC.changed, view);
+      },
+      now: () => Date.now(),
+      log: (line) => console.log(line),
+    });
     registerIpc();
     brainHost = startBrain(settings.brainDir);
     mainWindow = createWindow();

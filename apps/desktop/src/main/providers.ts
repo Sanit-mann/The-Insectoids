@@ -118,7 +118,8 @@ export class ProvidersStore {
       // A new address or key makes the last test meaningless.
       const old = file.providers[at]!;
       if (old.baseUrl !== p.baseUrl || old.secretRef !== p.secretRef) delete file.tests[p.id];
-      file.providers[at] = p;
+      // The provider form doesn't know about the local model's limits or that it's managed: keep them.
+      file.providers[at] = { ...(old.managed && !p.managed ? { managed: old.managed } : {}), ...(old.limits && !p.limits ? { limits: old.limits } : {}), ...p };
     } else {
       file.providers.push(p);
     }

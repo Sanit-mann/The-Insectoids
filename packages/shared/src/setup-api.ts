@@ -131,7 +131,7 @@ export const SaveAboutSchema = z.object({
 export type SaveAbout = z.infer<typeof SaveAboutSchema>;
 
 export const ChecklistItemSchema = z.object({
-  id: z.enum(['brain', 'engine', 'about', 'preset', 'project', 'backup', 'providers', 'sample-goal']),
+  id: z.enum(['brain', 'engine', 'about', 'preset', 'project', 'backup', 'providers', 'sample-goal', 'local-model']),
   label: z.string(),
   done: z.boolean(),
   /** Phase in which this item can be completed in the app (later items are shown as "later"). */

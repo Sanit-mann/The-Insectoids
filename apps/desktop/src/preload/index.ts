@@ -48,6 +48,11 @@ import {
   SetupStateSchema,
   OLLAMA_IPC,
   type OllamaApi,
+  LOCAL_MODEL_IPC,
+  type LocalModelApi,
+  type LocalModelOverview,
+  LocalModelOverviewSchema,
+  LocalModelResultMessageSchema,
   type OllamaState,
   OllamaStateSchema,
   UPDATE_IPC,
@@ -220,6 +225,25 @@ const ollama: OllamaApi = {
   },
 };
 
+/** Settings → Local model and the setup offer (Phase 5 A5): only a model name goes to main. */
+const localModel: LocalModelApi = {
+  overview: async () => LocalModelOverviewSchema.parse(await invoke(LOCAL_MODEL_IPC.overview)),
+  recheck: async () => LocalModelOverviewSchema.parse(await invoke(LOCAL_MODEL_IPC.recheck)),
+  setup: async (model) => LocalModelOverviewSchema.parse(await invoke(LOCAL_MODEL_IPC.setup, String(model))),
+  cancel: async () => LocalModelOverviewSchema.parse(await invoke(LOCAL_MODEL_IPC.cancel)),
+  remove: async (name) => LocalModelResultMessageSchema.parse(await invoke(LOCAL_MODEL_IPC.remove, String(name))),
+  onChanged: (listener) => {
+    const handler = (_e: IpcRendererEvent, raw: unknown): void => {
+      const parsed = LocalModelOverviewSchema.safeParse(raw);
+      if (parsed.success) listener(parsed.data as LocalModelOverview);
+    };
+    ipcRenderer.on(LOCAL_MODEL_IPC.changed, handler);
+    return () => {
+      ipcRenderer.removeListener(LOCAL_MODEL_IPC.changed, handler);
+    };
+  },
+};
+
 /** Container mode (Phase 4 D1): the image download starts only from the user's click on the Containers settings. */
 const containers: ContainerApi = {
   status: async () => ContainerStatusSchema.parse(await invoke(CONTAINER_IPC.status)),
@@ -242,6 +266,7 @@ const api: InsectoidsApi = {
   brainExport,
   updates,
   ollama,
+  localModel,
 };
 
 contextBridge.exposeInMainWorld('insectoids', api);

@@ -38,8 +38,17 @@ export const ProviderSchema = z.object({
     light: z.string().min(1).max(120),
   }),
   enabled: z.boolean(),
+  /**
+   * What the provider's models can take (Phase 5 A5): their context length and whether they call tools. Absent:
+   * unknown, and OpenCode assumes 128K and tools. The local model's provider always has it (from its check).
+   */
+  limits: z.object({ contextLength: z.number().int().min(1024).max(10_000_000), tools: z.boolean() }).optional(),
+  /** Set up and kept by Settings → Local model (Phase 5 A5); the provider form doesn't edit it. */
+  managed: z.literal('local-model').optional(),
 });
 export type Provider = z.infer<typeof ProviderSchema>;
+/** The id of the provider Settings → Local model keeps. */
+export const LOCAL_MODEL_PROVIDER_ID = 'local-model';
 
 export const ProviderViewSchema = ProviderSchema.extend({
   status: z.enum(['ready', 'needs-key', 'off', 'error']),

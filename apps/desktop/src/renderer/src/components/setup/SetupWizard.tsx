@@ -10,6 +10,7 @@ import { useProjectPicker } from '@/components/queen/useProjectPicker';
 import { AboutYou } from '@/components/setup/AboutYou';
 import { BrainFolder, CURRENT_PHASE, Checklist, PresetCards } from '@/components/setup/parts';
 import { SampleGoal } from '@/components/setup/SampleGoal';
+import { LocalModelOffer } from '@/components/settings/LocalModel';
 import { Button } from '@/components/ui/button';
 import { Onboarding, useOnboarding } from '@/components/ui/onboarding';
 import { useHive } from '@/lib/hive-store';
@@ -168,11 +169,23 @@ function EngineStep({ state }: { state: SetupState }) {
             : 'No engine is ready yet. The hive needs at least one to work.'}
         </span>
       </div>
+      <section aria-labelledby="setup-local-model-title" className="flex flex-col gap-3 rounded-2xl border border-line bg-surface/60 p-4" data-testid="setup-local-model">
+        <div className="flex flex-col gap-0.5">
+          <h3 className="m-0 font-display text-base font-semibold text-text" id="setup-local-model-title">
+            A free local model (recommended)
+          </h3>
+          <p className="m-0 text-sm text-muted">
+            A model that runs on this computer does the hive's light work for free, and nothing leaves the PC. The app picks one that runs well
+            here and checks it before the hive uses it. You can also do this later in Settings.
+          </p>
+        </div>
+        <LocalModelOffer onNotNow={handleNext} />
+      </section>
       <EnginesPanel
         intro="Each engine signs in with its own login; the hive never sees your passwords or login tokens. Install opens a dialog with the exact command, and nothing runs until you say yes."
         noneReady={
           <InlineAlert
-            message="The cheapest way to start is a free local model: install Ollama from ollama.com and OpenCode above, then add Ollama on the next step (Providers). Some engines also have a free tier. Or skip for now and connect one later in Connections."
+            message="The cheapest way to start is the free local model above. Some engines also have a free tier. Or skip for now and connect one later in Connections."
             title="No engine is ready"
             tone="waiting"
           />

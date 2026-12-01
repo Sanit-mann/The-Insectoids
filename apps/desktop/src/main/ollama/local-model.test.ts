@@ -1,7 +1,7 @@
 import { type IncomingMessage, type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { LOCAL_MODELS, type LocalModelEntry } from '@insectoids/harness';
-import type { LocalModelState, OllamaState } from '@insectoids/shared';
+import { type LocalModelState, LocalModelStateSchema, type OllamaState } from '@insectoids/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LocalModelSetup, explainOllamaError } from './local-model';
 
@@ -151,7 +151,8 @@ const setup = (over: Partial<ConstructorParameters<typeof LocalModelSetup>[0]> =
     baseUrl: () => o.base,
     ensureRunning: async () => running,
     fetch: (i, init) => fetch(i, init),
-    onChange: (s) => states.push(s),
+    // Every state must pass the shared contract: the window validates each one it gets.
+    onChange: (s) => states.push(LocalModelStateSchema.parse(s)),
     now: () => Date.now(),
     ...over,
   });

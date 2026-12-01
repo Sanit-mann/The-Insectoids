@@ -42,6 +42,8 @@ export interface OpenCodeConfigInput {
   baseUrl: string;
   /** Upstream model ids by tier; the run's models are keyed by tier name. */
   tiers: ModelTiers;
+  /** The provider's context length and tool support (Phase 5 A5); unknown: 128K and tools. */
+  limits?: { contextLength: number; tools: boolean };
   mcpServers: Partial<Record<HiveMcpName, OpenCodeMcpServer>>;
   /** No hive tools: only the Brain and services, no file or shell access at all. */
   readOnly: boolean;
@@ -71,6 +73,15 @@ export function substitutes(value: string): boolean {
   return /\{(env|file):/i.test(value);
 }
 
+/**
+ * OpenCode's model limits: the provider's real context length when known (the local model's copy is made with it,
+ * so OpenCode compacts before Ollama would cut the prompt), else 128K. Output gets at most a quarter of the context.
+ */
+export function modelLimit(limits?: { contextLength: number }): { context: number; output: number } {
+  const context = limits?.contextLength ?? 128_000;
+  return { context, output: Math.min(16_000, Math.floor(context / 4)) };
+}
+
 export function buildOpenCodeConfig(o: OpenCodeConfigInput): Record<string, unknown> {
   const servers = HIVE_MCP.filter((n) => o.mcpServers[n] && !(o.readOnly && n === 'hive'));
   const rules = hivePermissions(servers);
@@ -88,12 +99,13 @@ export function buildOpenCodeConfig(o: OpenCodeConfigInput): Record<string, unkn
     };
   }
   const models: Record<string, unknown> = {};
+  const limit = modelLimit(o.limits);
   for (const key of TIER_KEYS) {
     models[key] = {
       modelID: o.tiers[key],
       name: o.tiers[key],
-      capabilities: { tools: true, input: ['text'], output: ['text'] },
-      limit: { context: 128_000, output: 16_000 },
+      capabilities: { tools: o.limits?.tools ?? true, input: ['text'], output: ['text'] },
+      limit,
     };
   }
   const config = {

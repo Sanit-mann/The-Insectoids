@@ -6,6 +6,7 @@ import { InlineAlert } from '@/components/kokonutui/inline-alert';
 import { NotificationsSetting, StartWithComputerSetting } from '@/components/settings/Background';
 import { BackupsSetting } from '@/components/settings/Backups';
 import { ContainersSetting } from '@/components/settings/Containers';
+import { LocalModelSetting } from '@/components/settings/LocalModel';
 import { UpdatesSetting } from '@/components/settings/Updates';
 import { BrainFolder, Checklist, PresetCards } from '@/components/setup/parts';
 import { Button } from '@/components/ui/button';
@@ -78,6 +79,14 @@ export function SettingsScreen() {
           <span className="text-sm text-muted">Your Brain, project and answers are kept.</span>
         </div>
         {error ? <InlineAlert message={error} onDismiss={() => setError(null)} title="Could not open setup" tone="error" /> : null}
+      </Section>
+
+      <Section
+        description="A free AI model that runs on this computer, so light work costs nothing and stays on the PC. Set it up, check it, switch or remove it here."
+        id="settings-local-model"
+        title="Local model"
+      >
+        <LocalModelSetting />
       </Section>
 
       <Section description="How much the hive may do on its own. It applies to new goals." id="settings-preset" title="Safety preset">

@@ -175,6 +175,8 @@ function ProviderCard({ provider: p, secrets, onOpenVault }: { provider: Provide
   const [draft, setDraft] = useState<Tiers | null>(null);
   const tiers = draft ?? p.models;
   const headingId = `provider-${p.id}-name`;
+  /** The local model's provider (Phase 5 A5): Settings → Local model keeps it, so it isn't edited or removed here. */
+  const managed = p.managed === 'local-model';
   const preset = PROVIDER_PRESETS[p.preset];
   const showKey = needsKey(p.preset) || p.secretRef !== null;
   const dirty = draft !== null && TIERS.some((t) => draft[t.key] !== p.models[t.key]);
@@ -260,7 +262,13 @@ function ProviderCard({ provider: p, secrets, onOpenVault }: { provider: Provide
         )
       ) : null}
 
-      <form className="flex flex-col gap-2" onSubmit={(ev) => void saveTiers(ev)}>
+      {managed ? (
+        <p className="m-0 text-sm text-muted" data-testid={`provider-${p.id}-managed`}>
+          Set up and checked in Settings → Local model, which keeps its model, context length and tool support. Switch, check or
+          remove it there.
+        </p>
+      ) : null}
+      <form className={managed ? 'hidden' : 'flex flex-col gap-2'} onSubmit={(ev) => void saveTiers(ev)}>
         <TierInputs disabled={busy} idPrefix={`provider-${p.id}`} onChange={setDraft} suggestions={p.knownModels} values={tiers} />
         {dirty ? (
           <div className="flex gap-2">
@@ -273,7 +281,7 @@ function ProviderCard({ provider: p, secrets, onOpenVault }: { provider: Provide
           </div>
         ) : null}
       </form>
-      {p.knownModels.length ? (
+      {p.knownModels.length && !managed ? (
         <p className="m-0 text-xs text-muted">Suggestions come from the last test ({p.knownModels.length} models). You can also type any model name.</p>
       ) : null}
 
@@ -290,7 +298,7 @@ function ProviderCard({ provider: p, secrets, onOpenVault }: { provider: Provide
       ) : null}
       {err ? <InlineAlert message={err} onDismiss={() => setErr(null)} title="That didn't work" tone="error" /> : null}
 
-      <HoldButton
+      {managed ? null : <HoldButton
         aria-label={`Hold to remove ${p.label}`}
         className="self-start"
         completeLabel="Removed"
@@ -301,7 +309,7 @@ function ProviderCard({ provider: p, secrets, onOpenVault }: { provider: Provide
         variant="danger"
       >
         Hold to remove
-      </HoldButton>
+      </HoldButton>}
     </article>
   );
 }
