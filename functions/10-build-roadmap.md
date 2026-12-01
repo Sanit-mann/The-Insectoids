@@ -143,7 +143,8 @@ Turn functions 01–09 into an order of work: the smallest version that proves t
 
 ### Phase 5 — Local First (proposed by the user, 2026-11-15)
 - **First step: a free local model set up for the user** (08-D9). During setup the app offers to download Ollama, reads the PC's hardware, picks a local model that will run well on it from a list the app ships and tests, downloads it with the user's yes, checks that it works, and adds it as a provider. The Treasurer then gives it the light work it can do (questions, summaries, the Librarian's tidying, small cards) and keeps paid engines for the rest, so the user spends less money and fewer subscription limits.
-- The rest of Phase 5 is planned when it starts.
+- **Planned and built** in [docs/plans/phase-5-local-first.md](../docs/plans/phase-5-local-first.md): the hardware check, the model table, Ollama found or fetched (pinned and checked), the model pulled and checked (a speed test and a real tool call), the setup offer and Settings → Local model; the local model as its own free engine that takes work by its tier and its own record per model; what it saved in Budgets and the digest.
+- **Outcome (2026-12-01, branch `phase-5-local-first`, v0.0.5):** the real demo passed on a laptop with an RTX 4080 (12 GB): Flint 40B offered and checked, a goal's README card on the local model and its code on Claude Code, the change merged with the tests passing, and the saving shown. Decisions on the way: a goal's token budget counts paid tokens only; the saving stays in tokens until a paid model's price is learned (no price list).
 
 ## Dependencies on other functions
 
@@ -172,3 +173,4 @@ Sequences everything in 01–09.
 - 2026-11-12 — First local commit `1fe0aa8`. **Finalized by user;** Phase 0 started on branch `phase-0-foundation`.
 - 2026-11-12 — **Phase 1 "First Spark" complete** (branch `phase-1-first-spark`, see [docs/plans/phase-1-first-spark.md](../docs/plans/phase-1-first-spark.md)). The real end-to-end demo passed twice with Claude Code. The Vault moved from Phase 1 to Phase 2 with the user's agreement, because nothing in Phase 1 stores keys. Published to GitHub as v0.0.1.
 - 2026-11-15 — Phase 5 "Local First" added, starting with the user's suggestion: a free local model set up for the user during first-run setup (D7, 08-D9).
+- 2026-12-01 — **Phase 5 "Local First" complete** (branch `phase-5-local-first`, see [docs/plans/phase-5-local-first.md](../docs/plans/phase-5-local-first.md)). The real demo passed on this computer with Claude Code and the local model (Flint 40B). Released as v0.0.5.
