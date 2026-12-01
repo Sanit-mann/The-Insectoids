@@ -1363,6 +1363,12 @@ export class Hive {
         this.#afterLimit('inspector');
         return;
       }
+      if (!result.ok && result.error === 'stopped') {
+        // Stopped before it judged (the goal paused at its budget, the user stopped it): no verdict about the work.
+        // The card stays in review and is inspected again on the next pass; no attempt is used, nothing is failed,
+        // and the insect's runs aren't counted against its model (Phase 5 C1: this once failed a local card).
+        return;
+      }
       const verdict = result.ok ? parseVerdict(result.text) : { verdict: 'fail' as const, note: `Inspector run failed (${result.error}).` };
       if (verdict.verdict === 'pass') {
         const merge = await workspace.mergeCard(goal.id, id, card.title);
@@ -1580,8 +1586,10 @@ ${brief}`,
     } finally {
       this.#unwatch(info.runId);
     }
-    const tokens = runTokens(result.usage);
-    if (watch && !watch.stopped && cardId && goalId) {
+    // A free run (the local model) is recorded in full but doesn't use up the goal's token budget, and its card's
+    // share of that budget doesn't apply to it (Phase 5 C1: the budget limits what costs money or plan usage).
+    const tokens = req.route.free ? 0 : runTokens(result.usage);
+    if (watch && !watch.stopped && cardId && goalId && !req.route.free) {
       const trip = this.#watchdog!.overspend(watched, tokens, this.#cardShare(goalId, cardId));
       if (trip) {
         this.#incident(watched, trip);

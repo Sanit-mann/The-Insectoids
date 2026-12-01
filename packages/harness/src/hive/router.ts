@@ -51,6 +51,12 @@ export interface Route {
    * would otherwise have picked), so what it saved can be priced. Absent on every other route.
    */
   insteadOf?: { engine: EngineId; model: string };
+  /**
+   * Phase 5 C1: the run goes to a free engine (a model on this computer). Its tokens are recorded like any others
+   * but don't use up the goal's token budget, which limits what costs money or plan usage (the user's decision,
+   * 2026-12-01); its own turn and time limits still bound it.
+   */
+  free?: boolean;
 }
 
 export const TIERS: readonly Tier[] = ['light', 'standard', 'strongest'];

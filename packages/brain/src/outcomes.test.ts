@@ -161,6 +161,17 @@ describe('what the local model saved (Phase 5 B2)', () => {
     brain.outcomes.record(run({ runId: 'r6', costUsd: 5, insteadOf: { engine: 'claude', model: 'claude-sonnet' } }));
     expect(brain.outcomes.pricePerToken('claude', 'claude-sonnet')?.usdPerToken).toBeCloseTo(0.003);
   });
+
+  it('finds the price for a short model name (how routes ask Claude Code) in the full names runs report', () => {
+    // Found in the Phase 5 demo: the route said "haiku", the runs said "claude-haiku-5-5".
+    brain.outcomes.record(run({ runId: 'h1', model: 'claude-haiku-5-5', costUsd: 0.016 }));
+    brain.outcomes.record(run({ runId: 's1', model: 'claude-sonnet-5-5', costUsd: 0.32 }));
+    expect(brain.outcomes.pricePerToken('claude', 'haiku')).toEqual({ usdPerToken: 0.0001, runs: 1, estimated: false });
+    expect(brain.outcomes.pricePerToken('claude', 'sonnet')?.usdPerToken).toBeCloseTo(0.002);
+    // A whole part only: "son" is not "sonnet", and another engine's runs don't count.
+    expect(brain.outcomes.pricePerToken('claude', 'son')).toBeNull();
+    expect(brain.outcomes.pricePerToken('copilot', 'haiku')).toBeNull();
+  });
 });
 
 describe('migration v17 (Phase 5 B2)', () => {

@@ -773,7 +773,8 @@ if (!app.requestSingleInstanceLock()) {
       ollama: o,
       setup: modelSetup,
       providers,
-      hardware: isE2E ? async () => e2eHardware() : () => checkHardware(),
+      // e2e: the fixed computer, unless a demo asks for this one's (INSECTOIDS_E2E_REAL_HARDWARE=1, the Phase 5 demo).
+      hardware: isE2E && process.env['INSECTOIDS_E2E_REAL_HARDWARE'] !== '1' ? async () => e2eHardware() : () => checkHardware(),
       today: () => new Date().toISOString().slice(0, 10),
       dir: userData,
       fetch: (input, init) => fetch(input, init),

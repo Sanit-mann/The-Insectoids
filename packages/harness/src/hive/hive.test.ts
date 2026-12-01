@@ -368,3 +368,50 @@ describe('Foreman, Treasurer and Watchdog reflexes', () => {
     expect(events.find((e) => e.type === 'paused')?.message).toBe('The AI engine is signed out. Sign in, then resume the hive.');
   });
 });
+
+describe('the local model in a goal (Phase 5 C1 findings)', () => {
+  /** Coder cards on a free route (the local model), everything else on the paid one. */
+  const route = (input: Parameters<typeof routeCard>[0]) =>
+    input.role === 'coder'
+      ? { ...routeCard(input, { strongest: 'flint', standard: 'flint', light: 'flint' }, 'local'), free: true, insteadOf: { engine: 'claude' as const, model: 'haiku' } }
+      : routeCard(input, { strongest: 'opus', standard: 'sonnet', light: 'haiku' }, 'claude');
+
+  it('a free run’s tokens never use up the goal’s token budget, but are still recorded', async () => {
+    const engine = new FakeEngine((req) => {
+      if (req.role === 'queen') return { ...planReply([[card('C-01', 'coder')]]), tokens: 1_000 };
+      if (req.role === 'inspector') return { text: 'VERDICT: PASS', tokens: 1_000 };
+      return { text: 'Built it.\nSTATUS: DONE', tokens: 350_000, effects: (cwd) => writeFileSync(join(cwd, 'x.js'), 'x\n') };
+    });
+    const hive = makeHive(engine, { route });
+    const goal = await hive.submitGoal('Add x', { budgetTokens: 100_000 });
+    await hive.runUntilIdle();
+    // The local card ran and passed; no budget approval stopped the goal.
+    expect(brain.approvals.list({ status: 'waiting' }).map((a) => a.kind)).toEqual(['merge']);
+    expect(brain.goals.get(goal.id)!.spentTokens).toBeLessThan(100_000);
+    const local = brain.outcomes.recent().find((o) => o.engine === 'local')!;
+    expect(local).toMatchObject({ result: 'pass', insteadOf: { engine: 'claude', model: 'haiku' } });
+    expect(local.tokensIn + local.tokensOut).toBeGreaterThanOrEqual(350_000);
+  });
+
+  it('an Inspector run that was stopped gives no verdict: the card waits in review, no attempt is used, nothing is failed', async () => {
+    let inspections = 0;
+    const engine = new FakeEngine((req) => {
+      if (req.role === 'queen') return planReply([[card('C-01', 'coder')]]);
+      if (req.role === 'inspector') return ++inspections === 1 ? { text: '', ok: false, error: 'stopped' } : { text: 'VERDICT: PASS' };
+      return { text: 'Built it.\nSTATUS: DONE', effects: (cwd) => writeFileSync(join(cwd, 'x.js'), 'x\n') };
+    });
+    const hive = makeHive(engine, { route });
+    const goal = await hive.submitGoal('Add x');
+    await hive.runUntilIdle();
+    const c = brain.taskboard.list({ goalId: goal.id })[0]!;
+    // The stopped check said nothing about the work: no failed attempt, no "lesson", the local run not counted as failed.
+    expect(c.attempts).toBe(0);
+    expect(brain.search('Inspector run failed', { shelf: 'site' })).toEqual([]);
+    expect(brain.outcomes.recent().find((o) => o.engine === 'local')?.result).not.toBe('fail');
+    // The next pass inspects it again, and then it passes: the merge waits for approval.
+    expect(c.status).toBe('done');
+    expect(inspections).toBe(2);
+    expect(brain.outcomes.recent().find((o) => o.engine === 'local')?.result).toBe('pass');
+    expect(brain.approvals.list({ status: 'waiting' }).map((a) => a.kind)).toEqual(['merge']);
+  });
+});

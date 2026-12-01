@@ -238,7 +238,7 @@ export class EngineRegistry {
       const paid = pickEngine(input.role, candidates.filter((c) => !c.free));
       const paidModels = paid ? this.#adapters.get(paid)?.models : undefined;
       const insteadOf = paid && paidModels ? { engine: paid, model: routeCard(input, paidModels, paid).model } : null;
-      return { ...r, reason: `rule: ${why} (${a.name}); ${r.reason.replace(/^rule: /, '')}`, ...(insteadOf ? { insteadOf } : {}) };
+      return { ...r, reason: `rule: ${why} (${a.name}); ${r.reason.replace(/^rule: /, '')}`, free: true, ...(insteadOf ? { insteadOf } : {}) };
     }
     // Free would have taken it but its record on this kind of work is weak: say so on the route.
     const wouldFree = freeEngineFor(input, candidates, routeCard);
@@ -259,7 +259,7 @@ export class EngineRegistry {
     }
     // Only a free engine can run right now: it stands in for work beyond its tier, and says so.
     if (picked && candidates.find((c) => c.id === picked)?.free) {
-      rule = { ...rule, reason: `fallback: no paid engine can run now, so the local model stands in; ${rule.reason}` };
+      rule = { ...rule, reason: `fallback: no paid engine can run now, so the local model stands in; ${rule.reason}`, free: true };
       return rule;
     }
     if (learnedBack) rule = { ...rule, reason: `${learnedBack}; ${rule.reason}` };

@@ -208,16 +208,23 @@ export class OutcomeStore {
    * the costs its engine reported when there are any, else the hive's estimates. Null when it has none.
    */
   pricePerToken(engine: string, model: string): TokenPrice | null {
-    const q = (estimated: 0 | 1) =>
+    // A route names the model the way the engine is asked for it (Claude Code: "haiku"), while runs record what the
+    // engine reported ("claude-haiku-5-5"). So an exact name first, then a short name as a whole part of a reported one.
+    const exact = 'model = ?';
+    const part = "('-' || model || '-') LIKE ('%-' || ? || '-%')";
+    const q = (match: string, estimated: 0 | 1) =>
       this.db
         .prepare(
           `SELECT COUNT(*) AS runs, COALESCE(SUM(cost_usd), 0) AS cost, COALESCE(SUM(tokens_in + tokens_out + tokens_cache), 0) AS tokens
-           FROM run_outcomes WHERE engine = ? AND model = ? AND cost_usd > 0 AND cost_estimated = ? AND instead_engine IS NULL`,
+           FROM run_outcomes WHERE engine = ? AND ${match} AND cost_usd > 0 AND cost_estimated = ? AND instead_engine IS NULL`,
         )
         .get(engine, model, estimated) as { runs: number; cost: number; tokens: number };
-    for (const estimated of [0, 1] as const) {
-      const r = q(estimated);
-      if (r.runs > 0 && r.tokens > 0) return { usdPerToken: r.cost / r.tokens, runs: r.runs, estimated: estimated === 1 };
+    const matches = /^[a-z0-9.]+$/i.test(model) ? [exact, part] : [exact];
+    for (const match of matches) {
+      for (const estimated of [0, 1] as const) {
+        const r = q(match, estimated);
+        if (r.runs > 0 && r.tokens > 0) return { usdPerToken: r.cost / r.tokens, runs: r.runs, estimated: estimated === 1 };
+      }
     }
     return null;
   }
