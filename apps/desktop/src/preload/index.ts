@@ -46,6 +46,10 @@ import {
   SampleEstimateSchema,
   StartSampleResultSchema,
   SetupStateSchema,
+  OLLAMA_IPC,
+  type OllamaApi,
+  type OllamaState,
+  OllamaStateSchema,
   UPDATE_IPC,
   type UpdateApi,
   type UpdateState,
@@ -196,6 +200,26 @@ const updates: UpdateApi = {
   },
 };
 
+/** Ollama, found or fetched (Phase 5 A3): what is downloaded and from where is decided in main; the page only asks. */
+const ollama: OllamaApi = {
+  state: async () => OllamaStateSchema.parse(await invoke(OLLAMA_IPC.state)),
+  recheck: async () => OllamaStateSchema.parse(await invoke(OLLAMA_IPC.recheck)),
+  fetch: async () => OllamaStateSchema.parse(await invoke(OLLAMA_IPC.fetch)),
+  cancel: async () => OllamaStateSchema.parse(await invoke(OLLAMA_IPC.cancel)),
+  start: async () => OllamaStateSchema.parse(await invoke(OLLAMA_IPC.start)),
+  stop: async () => OllamaStateSchema.parse(await invoke(OLLAMA_IPC.stop)),
+  onChanged: (listener) => {
+    const handler = (_e: IpcRendererEvent, raw: unknown): void => {
+      const parsed = OllamaStateSchema.safeParse(raw);
+      if (parsed.success) listener(parsed.data as OllamaState);
+    };
+    ipcRenderer.on(OLLAMA_IPC.changed, handler);
+    return () => {
+      ipcRenderer.removeListener(OLLAMA_IPC.changed, handler);
+    };
+  },
+};
+
 /** Container mode (Phase 4 D1): the image download starts only from the user's click on the Containers settings. */
 const containers: ContainerApi = {
   status: async () => ContainerStatusSchema.parse(await invoke(CONTAINER_IPC.status)),
@@ -217,6 +241,7 @@ const api: InsectoidsApi = {
   backups,
   brainExport,
   updates,
+  ollama,
 };
 
 contextBridge.exposeInMainWorld('insectoids', api);

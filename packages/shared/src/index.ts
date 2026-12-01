@@ -15,3 +15,4 @@ export * from './export-api';
 export * from './update-api';
 export * from './container-api';
 export * from './hardware-api';
+export * from './ollama-api';

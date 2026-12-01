@@ -12,7 +12,10 @@ import {
   HiveSnapshotSchema,
   IPC,
   type NoticeModel,
+  E2E_OLLAMA_HOST_ENV,
+  E2E_OLLAMA_RELEASE_ENV,
   E2E_UPDATE_FEED_ENV,
+  OLLAMA_IPC,
   UPDATE_IPC,
   maintenanceCadenceId,
 } from '@insectoids/shared';
@@ -34,6 +37,9 @@ import { Notifier } from './notifier';
 import { isAllowedExternalUrl, isTrustedRendererUrl } from './security';
 import { registerSetupIpc } from './setup';
 import { LlmRoute } from './llm-route';
+import { checkHardware, primaryGpu } from './hardware';
+import { OllamaManager, realOllamaDeps } from './ollama/manager';
+import { registerOllamaIpc } from './ollama-ipc';
 import { ProvidersStore } from './providers';
 import { registerProvidersIpc } from './providers-ipc';
 import { ServicesStore, type UrlRules } from './services';
@@ -123,6 +129,8 @@ let webhookSecrets: WebhookSecrets | null = null;
 let webhooks: WebhookService | null = null;
 /** Update checks (Phase 3 C4); created once the app is ready. */
 let updater: Updater | null = null;
+/** Ollama for local models (Phase 5 A3): found or fetched; stopped on quit only if the app started it. */
+let ollama: OllamaManager | null = null;
 /** Brain backups (Phase 3 A5): the host writes them; main tells it the folder at every start and on change. */
 const backupDirSync = createBackupDirSync({ dir: () => settings?.backupDir ?? join(app.getPath('userData'), 'backups'), log: (line) => console.log(line) });
 
@@ -554,6 +562,7 @@ function registerIpc(): void {
     ...(testExportFolder ? { testPickedFolder: testExportFolder } : {}),
   });
   registerUpdateIpc({ updater: updater!, assertTrustedSender });
+  registerOllamaIpc({ ollama: ollama!, assertTrustedSender });
   // Container mode (Phase 4 D1): the setting and checks live in the Brain host, next to the hive that uses them.
   registerContainerIpc({ host: () => brainHost, assertTrustedSender });
   ipcMain.handle(IPC.brainStatus, (event) => {
@@ -582,12 +591,18 @@ if (!app.requestSingleInstanceLock()) {
     updater?.dispose();
     void webhooks?.stop();
     void broker?.close();
-    // Let the Brain close its database cleanly before the app exits.
+    // Let the Brain close its database cleanly, and stop the Ollama the app started (a child process on Windows
+    // would outlive the app), before the app exits.
+    const waits: Promise<unknown>[] = [];
+    if (ollama?.ownsProcess) waits.push(ollama.shutdown());
     if (brainHost) {
       const host = brainHost;
       brainHost = null;
+      waits.push(host.stop());
+    }
+    if (waits.length) {
       event.preventDefault();
-      void host.stop().finally(() => app.quit());
+      void Promise.allSettled(waits).finally(() => app.quit());
     }
   });
 
@@ -677,6 +692,26 @@ if (!app.requestSingleInstanceLock()) {
       },
       log: (line) => console.log(line),
     });
+    // Nothing is looked for or started here: the setup step and Settings ask (A5), and the hive starts it when needed.
+    const e2eOllamaRelease = isE2E ? process.env[E2E_OLLAMA_RELEASE_ENV] : undefined;
+    const e2eOllamaHost = isE2E ? process.env[E2E_OLLAMA_HOST_ENV] : undefined;
+    let amd: Promise<boolean> | null = null;
+    ollama = new OllamaManager(
+      realOllamaDeps({
+        appDir: join(userData, 'ollama'),
+        // Under e2e never the real 127.0.0.1:11434, where the user's own Ollama may run.
+        host: isE2E ? (e2eOllamaHost ?? '127.0.0.1:1') : '127.0.0.1:11434',
+        amdGpu: () => {
+          amd ??= isE2E ? Promise.resolve(false) : checkHardware().then((hw) => primaryGpu(hw)?.vendor === 'amd' && primaryGpu(hw)?.ollama === 'yes');
+          return amd;
+        },
+        onChange: (s) => {
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(OLLAMA_IPC.changed, s);
+        },
+        e2eReleaseBase: e2eOllamaRelease,
+        log: (line) => console.log(line),
+      }),
+    );
     registerIpc();
     brainHost = startBrain(settings.brainDir);
     mainWindow = createWindow();

@@ -170,8 +170,11 @@ export const LOCAL_MODELS: readonly LocalModelEntry[] = [
 export const MODEL_MIN_AGE_DAYS = 14;
 /** Free disk kept after a download. */
 export const DISK_HEADROOM_BYTES = 2 * GIB;
-/** Ollama itself when the app still has to fetch it (the Windows portable build with NVIDIA libraries is ~1.6 GB). */
-export const OLLAMA_DOWNLOAD_BYTES = 1.6 * GIB;
+/**
+ * Ollama itself when the app still has to fetch it: the space it takes once unpacked (the Windows portable build with
+ * NVIDIA libraries: a 1.6 GB download, about 3.4 GB unpacked; see apps/desktop/src/main/ollama/release.ts).
+ */
+export const OLLAMA_INSTALLED_BYTES = 3.4e9;
 
 export type Placement = 'gpu' | 'split' | 'cpu' | 'shared';
 
@@ -267,7 +270,7 @@ export interface PickOptions {
 /** The model to set up for this computer, a smaller fallback, and every other option, with reasons. */
 export function pickLocalModel(hw: HardwareInfo, o: PickOptions): ModelPick {
   const table = [...(o.table ?? LOCAL_MODELS)].sort((a, b) => b.rank - a.rank);
-  const extra = (o.ollamaMissing ? OLLAMA_DOWNLOAD_BYTES : 0) + DISK_HEADROOM_BYTES;
+  const extra = (o.ollamaMissing ? OLLAMA_INSTALLED_BYTES : 0) + DISK_HEADROOM_BYTES;
   const options: ModelOption[] = [];
   const waiting: ModelPick['waiting'] = [];
   let tooBigForDisk: LocalModelEntry | null = null;
