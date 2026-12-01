@@ -61,6 +61,7 @@ export type HostMethod =
    * Many records with `relates_to` links between them, for the Globe's big-Brain test.
    */
   | 'e2eSeedRecords'
+  | 'e2eSeedLocalRuns'
   // Library screen (Phase 2 C1): the castes and the catalog, read-only.
   | 'libraryCastes'
   | 'librarySearch'

@@ -6,6 +6,7 @@ import {
   Coins,
   GraduationCap,
   Loader,
+  PiggyBank,
   Route,
   StopCircle,
   Table2,
@@ -57,6 +58,74 @@ function Section({ title, icon: Icon, testId, children, aside }: { title: string
       </header>
       {children}
     </section>
+  );
+}
+
+/** "about $1.20" or "tokens only", with "estimate" said in words. */
+const savedMoney = (usd: number | null): string => (usd === null ? 'tokens only' : usd < 0.01 ? 'less than $0.01' : `about ${formatUsd(usd)}`);
+
+/**
+ * "Saved by your local model" (Phase 5 B2), last 14 days: the local model's runs priced at the paid route each one
+ * replaced (that model's own price per token from its past runs). Always called an estimate; per day and per goal.
+ * Hidden until the local model has done some work.
+ */
+function LocalSaved({ saved: s }: { saved: BudgetsView['saved'] }) {
+  if (!s.runs) return null;
+  const against = s.against.map((a) => `${engineName(a.engine as EngineCard['id']) ?? a.engine} ${a.model}${a.priced ? '' : ' (no price yet)'}`).join(', ');
+  return (
+    <Section icon={PiggyBank} testId="budget-saved" title="Saved by your local model">
+      <p className="m-0 text-sm text-text" data-testid="budget-saved-line">
+        {s.line}
+      </p>
+      <dl className="m-0 flex flex-wrap gap-2">
+        {[
+          { key: 'runs', label: 'Local runs', value: String(s.runs) },
+          { key: 'tokens', label: 'Tokens', value: formatTokens(s.tokens) },
+          { key: 'usd', label: 'Saved (estimate)', value: savedMoney(s.usd) },
+        ].map((i) => (
+          <div className="flex min-w-[110px] flex-col gap-0.5 rounded-[10px] border border-line bg-surface-2/50 px-3 py-2" data-testid={`budget-saved-${i.key}`} key={i.key}>
+            <dt className="text-xs text-muted">{i.label}</dt>
+            <dd className="m-0 font-mono text-sm tabular-nums">{i.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <h3 className="m-0 text-sm font-semibold">By day</h3>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm" data-testid="budget-saved-days">
+            {s.days.map((d) => (
+              <li className="flex justify-between gap-3" key={d.day}>
+                <span>{day(d.day)}</span>
+                <span className="font-mono text-xs text-muted tabular-nums">
+                  {d.runs} run{d.runs === 1 ? '' : 's'} · {formatTokens(d.tokens)} tokens · {savedMoney(d.usd)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <h3 className="m-0 text-sm font-semibold">By goal</h3>
+          {s.goals.length ? (
+            <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm" data-testid="budget-saved-goals">
+              {s.goals.map((g) => (
+                <li className="flex justify-between gap-3" data-goal={g.id} key={g.id}>
+                  <span className="min-w-0 truncate">{g.title}</span>
+                  <span className="shrink-0 font-mono text-xs text-muted tabular-nums">
+                    {formatTokens(g.tokens)} tokens · {savedMoney(g.usd)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="m-0 text-sm text-muted">Only work outside goals so far (questions to the Brain, the Scout).</p>
+          )}
+        </div>
+      </div>
+      <p className="m-0 text-xs text-muted" data-testid="budget-saved-note">
+        An estimate: each local run is priced at the paid route the Treasurer would otherwise have picked ({against}), at that model's own price per
+        token from its past runs. A paid model would not have used exactly the same tokens.
+      </p>
+    </Section>
   );
 }
 
@@ -230,6 +299,8 @@ export function BudgetsScreen() {
         What the hive has spent, against the budgets you set. Costs marked "estimated" are the hive's own estimate when an engine doesn't report
         cost. The Treasurer picks each run's engine, model and effort; its reasons are below.
       </p>
+
+      <LocalSaved saved={b.saved} />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Section icon={Wallet} testId="budget-goals" title="Goals">

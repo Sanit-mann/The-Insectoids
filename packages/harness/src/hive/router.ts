@@ -46,6 +46,11 @@ export interface Route {
   maxTurns: number;
   maxBudgetUsd: number;
   timeoutMs: number;
+  /**
+   * Phase 5 B2: on a route to the free local model, the paid route it replaced (the engine and model the Treasurer
+   * would otherwise have picked), so what it saved can be priced. Absent on every other route.
+   */
+  insteadOf?: { engine: EngineId; model: string };
 }
 
 export const TIERS: readonly Tier[] = ['light', 'standard', 'strongest'];

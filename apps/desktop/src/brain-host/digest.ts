@@ -7,6 +7,7 @@
  */
 import type { ApprovalItem, Brain, Cadence, CadenceRun, Goal } from '@insectoids/brain';
 import { type ApprovalView, type DigestCadence, type DigestGoal, type DigestView, MAINTENANCE_JOB_ORDER } from '@insectoids/shared';
+import { computeSavings, savingsLine } from '@insectoids/harness';
 import { isBuiltIn } from './cadence-keeper';
 
 export interface DigestInput {
@@ -112,7 +113,18 @@ export function buildDigest(i: DigestInput): DigestView {
 
   const unseen = userRuns.length > 0 || jobRuns.some((r) => r.outcome === 'failed');
   const headline = headlineFor({ userRuns, jobRuns, goals: allGoals, totals, waitingTotal: waiting.total });
-  return { since, until, unseen, headline, totals, cadences: ordered, waiting };
+  return { since, until, unseen, headline, totals, cadences: ordered, waiting, saved: savedLine(brain, since, until) };
+}
+
+/** Phase 5 B2: what the local model saved in this period, in one line (an estimate), or null. */
+export function savedLine(brain: Brain, since: number, until: number): string | null {
+  const local = brain.outcomes.localRuns(since).filter((r) => r.at <= until);
+  const s = computeSavings(
+    local.map((r) => ({ goalId: r.goalId, at: r.at, tokens: r.tokensIn + r.tokensOut + r.tokensCache, insteadOf: r.insteadOf! })),
+    (engine, model) => brain.outcomes.pricePerToken(engine, model),
+    (t) => t,
+  );
+  return savingsLine(s);
 }
 
 /** As the snapshot builds it. */

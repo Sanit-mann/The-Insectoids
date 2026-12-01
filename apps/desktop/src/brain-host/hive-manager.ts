@@ -69,6 +69,8 @@ import {
   loadCatalog,
   type WatchdogThresholds,
   CONTAINER_PAUSE,
+  computeSavings,
+  savingsLine,
 } from '@insectoids/harness';
 import { LibraryKeeper, scanOf } from './library-keeper';
 import { ContainerKeeper, type ContainerRuntimeDeps } from './containers';
@@ -1831,7 +1833,29 @@ export class HiveManager {
       byRole: brain.outcomes.byRole(dayStart(now) - 13 * 86_400_000),
       routing,
       learned,
+      saved: this.#saved(dayStart(now) - 13 * 86_400_000, dayStart),
     });
+  }
+
+  /** Phase 5 B2: what the local model saved since `since`, per day and per goal (priced at the paid routes it replaced). */
+  #saved(since: number, dayStart: (t: number) => number): BudgetsView['saved'] {
+    const { brain } = this.#o;
+    const local = brain.outcomes.localRuns(since);
+    const s = computeSavings(
+      local.map((r) => ({ goalId: r.goalId, at: r.at, tokens: r.tokensIn + r.tokensOut + r.tokensCache, insteadOf: r.insteadOf! })),
+      (engine, model) => brain.outcomes.pricePerToken(engine, model),
+      dayStart,
+    );
+    return {
+      runs: s.runs,
+      tokens: s.tokens,
+      usd: s.usd,
+      unpricedRuns: s.unpricedRuns,
+      days: s.days,
+      goals: s.goals.map(({ goalId, ...t }) => ({ id: goalId, title: brain.goals.get(goalId)?.title ?? 'A goal', ...t })),
+      against: s.against,
+      line: savingsLine(s),
+    };
   }
 
   // ---- Ask the Brain (Memory 01; Phase 4 A1) -------------------------------------------------------
@@ -1968,6 +1992,31 @@ export class HiveManager {
    * batch write, so these are plain writes (one small transaction each); main sends big seeds in chunks so the host
    * keeps answering other calls between them. Refused outside end-to-end tests.
    */
+  /**
+   * e2e only (Phase 5 B2): runs the local model took for a goal, as the hive records them, plus one paid run that
+   * gives the paid route its price. Under e2e every card runs on the scripted engine, never a local model, so this
+   * stands in for local runs; the routing and recording are unit-tested in the harness. Refused outside e2e.
+   */
+  e2eSeedLocalRuns(req: { goalId: string; runs: number; tokensEach: number; paid: { engine: string; model: string; tokens: number; costUsd: number } }): { recorded: number } {
+    if (process.env['INSECTOIDS_E2E'] !== '1') throw new Error('Only available in end-to-end tests.');
+    const { goalId, runs, tokensEach, paid } = req;
+    if (!Number.isInteger(runs) || runs < 1 || runs > 100 || !(tokensEach > 0) || !(paid.tokens > 0) || !(paid.costUsd > 0)) throw new Error('e2eSeedLocalRuns needs 1–100 runs and positive numbers.');
+    const at = this.#now();
+    const base = { goalId, cardId: null, priority: 'low', tier: 'light', effort: 'medium', attempt: 0, durationMs: 1_000, at } as const;
+    this.#o.brain.outcomes.record({
+      ...base, runId: `${goalId}:e2e-paid`, role: 'documenter', engine: paid.engine, model: paid.model, result: 'pass',
+      tokensIn: paid.tokens, tokensOut: 0, tokensCache: 0, costUsd: paid.costUsd, costEstimated: false, reason: 'e2e: a paid run',
+    });
+    for (let i = 0; i < runs; i++) {
+      this.#o.brain.outcomes.record({
+        ...base, runId: `${goalId}:e2e-local-${i}`, role: 'documenter', engine: 'local', model: 'insectoids-qwen3-8b', result: 'pass',
+        tokensIn: tokensEach, tokensOut: 0, tokensCache: 0, costUsd: 0, costEstimated: false,
+        reason: 'rule: light work goes to the free model on this computer (Local model)', insteadOf: { engine: paid.engine, model: paid.model },
+      });
+    }
+    return { recorded: runs + 1 };
+  }
+
   e2eSeedRecords(req: { count: number; linksPerRecord: number; shelf?: 'project' | 'global' }): { created: number; links: number; total: number; ms: number } {
     if (process.env['INSECTOIDS_E2E'] !== '1') throw new Error('Only available in end-to-end tests.');
     const { count, linksPerRecord } = req;

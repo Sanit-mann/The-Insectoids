@@ -60,7 +60,7 @@ describe('container choices in the Brain', () => {
     old.close();
     const raw = new DatabaseSync(file);
     try {
-      raw.exec('ALTER TABLE goals DROP COLUMN containers; ALTER TABLE tasks DROP COLUMN container_move; PRAGMA user_version = 15;');
+      raw.exec('ALTER TABLE run_outcomes DROP COLUMN instead_engine; ALTER TABLE run_outcomes DROP COLUMN instead_model; ALTER TABLE goals DROP COLUMN containers; ALTER TABLE tasks DROP COLUMN container_move; PRAGMA user_version = 15;');
     } finally {
       raw.close();
     }
@@ -73,7 +73,7 @@ describe('container choices in the Brain', () => {
     }
     const db = new DatabaseSync(file);
     try {
-      expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(16);
+      expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(17);
     } finally {
       db.close();
     }

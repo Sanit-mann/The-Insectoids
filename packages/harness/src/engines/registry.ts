@@ -234,7 +234,11 @@ export class EngineRegistry {
       const a = this.#adapters.get(free)!;
       const r = routeCard(input, a.models!, free);
       const why = r.tier === 'light' ? 'light work goes to the free model on this computer' : 'the local model takes first-try documentation and test cards (its tier is standard)';
-      return { ...r, reason: `rule: ${why} (${a.name}); ${r.reason.replace(/^rule: /, '')}` };
+      // What it saves is measured against the paid route the Treasurer would otherwise have picked (Phase 5 B2).
+      const paid = pickEngine(input.role, candidates.filter((c) => !c.free));
+      const paidModels = paid ? this.#adapters.get(paid)?.models : undefined;
+      const insteadOf = paid && paidModels ? { engine: paid, model: routeCard(input, paidModels, paid).model } : null;
+      return { ...r, reason: `rule: ${why} (${a.name}); ${r.reason.replace(/^rule: /, '')}`, ...(insteadOf ? { insteadOf } : {}) };
     }
     // Free would have taken it but its record on this kind of work is weak: say so on the route.
     const wouldFree = freeEngineFor(input, candidates, routeCard);

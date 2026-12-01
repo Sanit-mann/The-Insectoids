@@ -136,3 +136,60 @@ describe('Budgets numbers (Phase 2 C4)', () => {
     expect(brain.outcomes.forGoals([])).toEqual([]);
   });
 });
+
+describe('what the local model saved (Phase 5 B2)', () => {
+  it('remembers the paid route a local run replaced; other runs have none', () => {
+    brain.outcomes.record(run({ runId: 'G1:local-1', engine: 'local', model: 'insectoids-qwen3-8b', costUsd: 0, insteadOf: { engine: 'claude', model: 'claude-sonnet' } }));
+    brain.outcomes.record(run({ runId: 'G1:paid-1' }));
+    expect(brain.outcomes.get('G1:local-1')?.insteadOf).toEqual({ engine: 'claude', model: 'claude-sonnet' });
+    expect(brain.outcomes.get('G1:paid-1')?.insteadOf).toBeNull();
+    expect(brain.outcomes.localRuns(0).map((r) => r.runId)).toEqual(['G1:local-1']);
+    expect(brain.outcomes.localRuns(clock + 1)).toEqual([]);
+  });
+
+  it('learns a paid model’s price per token from its reported costs, else its estimates, never from local runs', () => {
+    expect(brain.outcomes.pricePerToken('claude', 'claude-sonnet')).toBeNull();
+    // 160 tokens each (100 in + 50 out + 10 cache).
+    brain.outcomes.record(run({ runId: 'r1', costUsd: 0.16, costEstimated: true }));
+    expect(brain.outcomes.pricePerToken('claude', 'claude-sonnet')).toEqual({ usdPerToken: 0.001, runs: 1, estimated: true });
+    brain.outcomes.record(run({ runId: 'r2', costUsd: 0.32 }));
+    brain.outcomes.record(run({ runId: 'r3', costUsd: 0.64 }));
+    expect(brain.outcomes.pricePerToken('claude', 'claude-sonnet')).toEqual({ usdPerToken: 0.003, runs: 2, estimated: false });
+    // Another model's runs, free runs, and local runs say nothing about this price.
+    brain.outcomes.record(run({ runId: 'r4', model: 'claude-opus', costUsd: 9 }));
+    brain.outcomes.record(run({ runId: 'r5', costUsd: 0 }));
+    brain.outcomes.record(run({ runId: 'r6', costUsd: 5, insteadOf: { engine: 'claude', model: 'claude-sonnet' } }));
+    expect(brain.outcomes.pricePerToken('claude', 'claude-sonnet')?.usdPerToken).toBeCloseTo(0.003);
+  });
+});
+
+describe('migration v17 (Phase 5 B2)', () => {
+  it('a v16 Brain gets the paid-route columns; its runs keep everything and replaced nothing', async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { DatabaseSync } = await import('node:sqlite');
+    const dir = mkdtempSync(join(tmpdir(), 'insectoids-v17-'));
+    try {
+      const file = join(dir, 'old.db');
+      const old = openBrain(file);
+      old.outcomes.record(run({ runId: 'G1:old', costUsd: 0.2 }));
+      old.close();
+      const raw = new DatabaseSync(file);
+      raw.exec('ALTER TABLE run_outcomes DROP COLUMN instead_engine; ALTER TABLE run_outcomes DROP COLUMN instead_model; PRAGMA user_version = 16;');
+      raw.close();
+      const b = openBrain(file);
+      try {
+        expect(b.outcomes.get('G1:old')).toMatchObject({ costUsd: 0.2, insteadOf: null });
+        expect(b.outcomes.localRuns(0)).toEqual([]);
+      } finally {
+        b.close();
+      }
+      const db = new DatabaseSync(file);
+      expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(17);
+      db.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

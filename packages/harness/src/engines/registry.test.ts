@@ -211,6 +211,19 @@ describe('the local model in the registry (Phase 5 B1: which work goes local)', 
     expect(standard.route({ role: 'coder', priority: 'normal', attempts: 0 }, routeCard).engine).toBe('claude');
   });
 
+  it('a local route names the paid route it replaced, to price what it saved (Phase 5 B2)', async () => {
+    const r = await make('standard');
+    expect(r.route({ role: 'documenter', priority: 'low', attempts: 0 }, routeCard).insteadOf).toEqual({ engine: 'claude', model: 'claude-small' });
+    expect(r.route({ role: 'tester', priority: 'normal', attempts: 0 }, routeCard).insteadOf).toEqual({ engine: 'claude', model: 'claude-mid' });
+    // Paid routes replace nothing.
+    expect(r.route({ role: 'coder', priority: 'normal', attempts: 0 }, routeCard).insteadOf).toBeUndefined();
+    // With no paid engine ready there is nothing to measure against.
+    const alone = new EngineRegistry([localAdapter('light'), adapter('claude', signedOut)]);
+    await alone.detectAll();
+    expect(alone.route({ role: 'documenter', priority: 'low', attempts: 0 }, routeCard)).toMatchObject({ engine: 'local' });
+    expect(alone.route({ role: 'documenter', priority: 'low', attempts: 0 }, routeCard).insteadOf).toBeUndefined();
+  });
+
   it('the Queen, the Inspector and retries stay on the paid engine, even with the local model first', async () => {
     const r = await make('standard');
     expect(r.route({ role: 'queen', priority: 'normal', attempts: 0 }, routeCard).engine).toBe('claude');

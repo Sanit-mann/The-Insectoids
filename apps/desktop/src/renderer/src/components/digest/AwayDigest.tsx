@@ -8,6 +8,7 @@ import {
   Inbox,
   LoaderCircle,
   type LucideIcon,
+  PiggyBank,
   PlayCircle,
   Wrench,
   XCircle,
@@ -262,6 +263,14 @@ export function AwayDigest({ view, now, onLeave = () => {} }: AwayDigestProps) {
           <Totals totals={view.totals} />
         </>
       )}
+
+      {/* Phase 5 B2: what the local model saved in this period, in one line (an estimate). */}
+      {view.saved ? (
+        <p className="m-0 flex items-start gap-2 text-sm text-text" data-testid="digest-saved">
+          <PiggyBank aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-honey-text" />
+          {view.saved}
+        </p>
+      ) : null}
 
       {view.waiting.total > 0 ? <Waiting onLeave={onLeave} waiting={view.waiting} /> : null}
 

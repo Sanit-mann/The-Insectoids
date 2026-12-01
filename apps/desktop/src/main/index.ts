@@ -89,6 +89,8 @@ type E2EHook = BackgroundE2E & {
    * shelf (or Global). Sent to the host in chunks so it keeps answering the window's calls in between.
    */
   seedRecords?: (count: number, linksPerRecord: number, shelf?: 'project' | 'global') => Promise<{ created: number; links: number; total: number; ms: number }>;
+  /** Phase 5 B2: local-model runs for a goal (and one priced paid run), as the hive records them. */
+  seedLocalRuns?: (req: { goalId: string; runs: number; tokensEach: number; paid: { engine: string; model: string; tokens: number; costUsd: number } }) => Promise<{ recorded: number }>;
   /** e2e: what main last put on the clipboard (the clipboard itself is shared with everything on the computer). */
   lastCopiedText?: string;
   /** C4: "Restart to update" was pressed (the app does not quit under e2e). */
@@ -514,6 +516,10 @@ function registerIpc(): void {
     hook.plantSecretRecord = async (title: string, body: string): Promise<{ id: string }> => {
       if (!brainHost) throw new Error('The Brain is not running.');
       return (await brainHost.call('e2ePlantSecret', { title, body })) as { id: string };
+    };
+    hook.seedLocalRuns = async (req) => {
+      if (!brainHost) throw new Error('The Brain is not running.');
+      return (await brainHost.call('e2eSeedLocalRuns', req)) as { recorded: number };
     };
     hook.seedRecords = async (count: number, linksPerRecord: number, shelf?: 'project' | 'global') => {
       if (!brainHost) throw new Error('The Brain is not running.');

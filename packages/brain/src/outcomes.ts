@@ -31,6 +31,20 @@ export interface RunOutcome {
   at: number;
   /** The Treasurer's routing rule in plain words (C4); null for older runs. */
   reason?: string | null;
+  /**
+   * Phase 5 B2: a run the free local model took remembers the paid route it replaced (the engine and model the
+   * Treasurer would otherwise have picked), so what it saved can be priced. Null for every other run.
+   */
+  insteadOf?: { engine: string; model: string } | null;
+}
+
+/** A paid model's price per token, learned from its own past runs (what its engine reported, else the estimates). */
+export interface TokenPrice {
+  usdPerToken: number;
+  /** Runs it was learned from. */
+  runs: number;
+  /** Learned only from the hive's estimates (the engine reported no cost). */
+  estimated: boolean;
 }
 
 /** One day of spend (C4 Budgets). `day` is the start of that local day (epoch ms). */
@@ -91,6 +105,8 @@ interface Row {
   duration_ms: number;
   at: number;
   reason: string | null;
+  instead_engine?: string | null;
+  instead_model?: string | null;
 }
 
 const toOutcome = (r: Row): RunOutcome => ({
@@ -113,6 +129,7 @@ const toOutcome = (r: Row): RunOutcome => ({
   costEstimated: r.cost_estimated === 1,
   durationMs: r.duration_ms,
   at: r.at,
+  insteadOf: r.instead_engine && r.instead_model ? { engine: r.instead_engine, model: r.instead_model } : null,
 });
 
 export class OutcomeStore {
@@ -126,13 +143,13 @@ export class OutcomeStore {
     this.db
       .prepare(
         `INSERT OR REPLACE INTO run_outcomes (run_id, goal_id, card_id, role, priority, engine, tier, model, effort, attempt, result,
-           tokens_in, tokens_out, tokens_cache, cost_usd, cost_estimated, duration_ms, at, reason)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           tokens_in, tokens_out, tokens_cache, cost_usd, cost_estimated, duration_ms, at, reason, instead_engine, instead_model)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         o.runId, o.goalId, o.cardId, o.role, o.priority, o.engine, o.tier, o.model, o.effort, o.attempt, o.result,
         Math.round(o.tokensIn), Math.round(o.tokensOut), Math.round(o.tokensCache), o.costUsd, o.costEstimated ? 1 : 0,
-        Math.round(o.durationMs), o.at ?? this.now(), o.reason ?? null,
+        Math.round(o.durationMs), o.at ?? this.now(), o.reason ?? null, o.insteadOf?.engine ?? null, o.insteadOf?.model ?? null,
       );
   }
 
@@ -178,6 +195,31 @@ export class OutcomeStore {
       failures: r.failures,
       avgCostPerSuccess: r.avg_cost ?? null,
     }));
+  }
+
+  /** Runs the free local model took since `since` (epoch ms), with the paid route each replaced (Phase 5 B2). */
+  localRuns(since: number): RunOutcome[] {
+    const rows = this.db.prepare('SELECT * FROM run_outcomes WHERE instead_engine IS NOT NULL AND at >= ? ORDER BY at').all(since) as unknown as Row[];
+    return rows.map(toOutcome);
+  }
+
+  /**
+   * What a paid model costs per token (input + output + cache writes), learned from its own runs with a cost:
+   * the costs its engine reported when there are any, else the hive's estimates. Null when it has none.
+   */
+  pricePerToken(engine: string, model: string): TokenPrice | null {
+    const q = (estimated: 0 | 1) =>
+      this.db
+        .prepare(
+          `SELECT COUNT(*) AS runs, COALESCE(SUM(cost_usd), 0) AS cost, COALESCE(SUM(tokens_in + tokens_out + tokens_cache), 0) AS tokens
+           FROM run_outcomes WHERE engine = ? AND model = ? AND cost_usd > 0 AND cost_estimated = ? AND instead_engine IS NULL`,
+        )
+        .get(engine, model, estimated) as { runs: number; cost: number; tokens: number };
+    for (const estimated of [0, 1] as const) {
+      const r = q(estimated);
+      if (r.runs > 0 && r.tokens > 0) return { usdPerToken: r.cost / r.tokens, runs: r.runs, estimated: estimated === 1 };
+    }
+    return null;
   }
 
   /** Everything an engine's runs used since `since` (epoch ms): the rolling usage windows (04-D7). */

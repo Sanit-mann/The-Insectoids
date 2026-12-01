@@ -400,6 +400,13 @@ const MIGRATIONS: readonly string[] = [
   ALTER TABLE goals ADD COLUMN containers TEXT NOT NULL DEFAULT 'auto';
   ALTER TABLE tasks ADD COLUMN container_move TEXT;
   `,
+  // v17: what the local model saved (Phase 5 B2). A run the Treasurer sent to the free local model remembers the
+  // paid route it would otherwise have taken (engine and model), so its tokens can be priced at that route's cost.
+  // Null for every other run (and for runs before v17).
+  `
+  ALTER TABLE run_outcomes ADD COLUMN instead_engine TEXT;
+  ALTER TABLE run_outcomes ADD COLUMN instead_model TEXT;
+  `,
 ];
 
 export function migrate(db: DatabaseSync): void {

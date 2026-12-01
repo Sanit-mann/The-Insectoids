@@ -563,6 +563,8 @@ export const DigestViewSchema = z.object({
     /** The oldest few waiting approvals, at most 5. */
     items: z.array(ApprovalViewSchema),
   }),
+  /** Phase 5 B2: what the local model saved in this period, in one line (marked as an estimate); null when it did nothing. */
+  saved: z.string().nullable().default(null),
 });
 export type DigestView = z.infer<typeof DigestViewSchema>;
 
@@ -1092,6 +1094,16 @@ export type CasteView = z.infer<typeof CasteViewSchema>;
 
 // ---- Budgets (Phase 2 C4; Hive 02-D7, D9; Connections 04-D7) ------------------------------------
 
+/** What the local model saved over some runs (Phase 5 B2). */
+export const SavingTotalsSchema = z.object({
+  runs: z.number().int(),
+  tokens: z.number(),
+  /** Estimated money saved; null when none of the runs could be priced. */
+  usd: z.number().nullable(),
+  /** Runs counted in tokens only (their paid model has no price yet). */
+  unpricedRuns: z.number().int(),
+});
+
 export const BudgetsViewSchema = z.object({
   /** Goals, newest first (max 30): their budget, what they used, and the most expensive cards. */
   goals: z.array(
@@ -1132,6 +1144,21 @@ export const BudgetsViewSchema = z.object({
   ),
   /** What the Treasurer has learned (A5 Thompson sampling): tries and passes per role and tier. */
   learned: z.array(z.object({ role: z.string(), engine: EngineIdSchema, tier: z.enum(['strongest', 'standard', 'light']), tries: z.number().int(), passes: z.number().int() })),
+  /**
+   * Phase 5 B2: "Saved by your local model" over the last 14 days. Each run the free local model took is priced at
+   * the paid route it replaced (that model's own price per token from its past runs): always an estimate. Runs
+   * whose paid model has no price yet count in tokens only (`unpricedRuns`); `usd` is null when none could be priced.
+   */
+  saved: SavingTotalsSchema.extend({
+    /** Days with local runs, oldest first. */
+    days: z.array(SavingTotalsSchema.extend({ day: z.number() })),
+    /** Goals with local runs, most saved first. */
+    goals: z.array(SavingTotalsSchema.extend({ id: z.string(), title: z.string() })),
+    /** The paid routes it is measured against, most runs first; `priced` = that model has a price yet. */
+    against: z.array(z.object({ engine: z.string(), model: z.string(), runs: z.number().int(), priced: z.boolean() })),
+    /** The figure in one line, as the digest says it; null when the local model did nothing. */
+    line: z.string().nullable(),
+  }).default({ runs: 0, tokens: 0, usd: null, unpricedRuns: 0, days: [], goals: [], against: [], line: null }),
 });
 export type BudgetsView = z.infer<typeof BudgetsViewSchema>;
 

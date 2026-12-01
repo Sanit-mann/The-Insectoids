@@ -1747,6 +1747,8 @@ ${result.stderrTail}`, this.#now());
         durationMs: result.durationMs,
         at: this.#now(),
         reason: req.route.reason ?? null,
+        // Phase 5 B2: a local run remembers the paid route it replaced, to price what it saved.
+        insteadOf: req.route.insteadOf ?? null,
       });
     } catch {
       // Bookkeeping must never stop the hive.

@@ -275,6 +275,12 @@ async function rpc(method: HostMethod, params: unknown): Promise<unknown> {
       if (typeof p?.count !== 'number' || typeof p.linksPerRecord !== 'number') throw new Error('e2eSeedRecords needs a count and linksPerRecord.');
       return hive.e2eSeedRecords({ count: p.count, linksPerRecord: p.linksPerRecord, ...(p.shelf === 'global' ? { shelf: 'global' as const } : {}) });
     }
+    case 'e2eSeedLocalRuns': {
+      // e2e only (Phase 5 B2): local runs for a goal. Refused unless this host runs under INSECTOIDS_E2E=1 (checked
+      // again in the HiveManager, which also checks the numbers).
+      if (process.env['INSECTOIDS_E2E'] !== '1') throw new Error('Only available in end-to-end tests.');
+      return hive.e2eSeedLocalRuns(params as Parameters<HiveManager['e2eSeedLocalRuns']>[0]);
+    }
     // Library screen (Phase 2 C1): requests are validated in main and parsed again in the HiveManager.
     case 'libraryCastes':
       return hive.libraryCastes();
