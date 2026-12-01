@@ -155,12 +155,12 @@ describe('setting up a model', () => {
       secretRef: null,
       models: { strongest: 'insectoids-qwen3-8b', standard: 'insectoids-qwen3-8b', light: 'insectoids-qwen3-8b' },
       enabled: true,
-      limits: { contextLength: 16_384, tools: true },
+      limits: { contextLength: 16_384, tools: true, tier: 'light' },
       managed: 'local-model',
     });
     // The check counts as the provider's test, so the hive may use it right away.
     const ready = readyProviders(providers.views(() => false));
-    expect(ready).toEqual([{ id: 'local-model', label: 'Local model (Qwen3 8B)', local: true, models: p.models, limits: { contextLength: 16_384, tools: true } }]);
+    expect(ready).toEqual([{ id: 'local-model', label: 'Local model (Qwen3 8B)', local: true, models: p.models, limits: { contextLength: 16_384, tools: true, tier: 'light' } }]);
     expect(engineChecks).toBe(1);
     expect(existsSync(join(dir, 'local-model.json'))).toBe(true);
     expect(o.current).toMatchObject({ enabled: true, checkedAt: 5_000, result: { model: 'qwen3:8b', copy: 'insectoids-qwen3-8b', contextLength: 16_384 } });

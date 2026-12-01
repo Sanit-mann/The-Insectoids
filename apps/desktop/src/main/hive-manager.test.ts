@@ -192,6 +192,8 @@ describe('engine registry (Phase 2 A1)', () => {
       // Codex is a real engine since Phase 4 B3 (listed but never checked or run here); Cursor can't be guarded yet.
       ['codex', 'missing'],
       ['opencode', 'missing'],
+      // Phase 5 B1: the local model, its own free engine on OpenCode (listed but never checked here).
+      ['local', 'missing'],
       ['copilot', 'missing'],
       ['cursor', 'unsupported'],
       // Phase 4 B4: Qwen Code is guarded (listed but never checked here); the others can't be guarded yet.
@@ -213,7 +215,7 @@ describe('engine registry (Phase 2 A1)', () => {
     const m = make({ engine: 'claude', realEngine: true, project: repo, detect: async () => install, auth: async () => ({ loggedIn: true }) });
     await m.init();
     await until('ready', () => snap(m).engine.state === 'ready');
-    expect(snap(m).engines.map((e) => e.id)).toEqual(['claude', 'gemini', 'codex', 'opencode', 'copilot', 'cursor', 'qwen', 'grok', 'kimi', 'crush', 'pi', 'antigravity']);
+    expect(snap(m).engines.map((e) => e.id)).toEqual(['claude', 'gemini', 'codex', 'opencode', 'local', 'copilot', 'cursor', 'qwen', 'grok', 'kimi', 'crush', 'pi', 'antigravity']);
     expect(snap(m).engines[0]).toMatchObject({ state: 'ready', guard: 'hook', reportsCost: true, models: { strongest: 'opus' } });
   });
 
@@ -227,7 +229,7 @@ describe('engine registry (Phase 2 A1)', () => {
     const again = make({ engine: 'claude', realEngine: true, project: repo, detect: async () => install, auth: async () => ({ loggedIn: true }) });
     await again.init();
     const s = snap(again);
-    expect(s.engines.map((e) => e.id)).toEqual(['opencode', 'claude', 'gemini', 'codex', 'copilot', 'cursor', 'qwen', 'grok', 'kimi', 'crush', 'pi', 'antigravity']);
+    expect(s.engines.map((e) => e.id)).toEqual(['opencode', 'claude', 'gemini', 'codex', 'local', 'copilot', 'cursor', 'qwen', 'grok', 'kimi', 'crush', 'pi', 'antigravity']);
     expect(s.engines.find((e) => e.id === 'gemini')!.enabled).toBe(false);
   });
 
@@ -259,6 +261,9 @@ describe('engine registry (Phase 2 A1)', () => {
     // OpenCode is a real engine since A4 (not installed in this test) and still on.
     expect(snap(m).engine).toMatchObject({ state: 'missing', name: 'OpenCode' });
     expect(await m.command({ type: 'setEngineEnabled', engineId: 'opencode', enabled: false })).toEqual({ ok: true });
+    // Phase 5 B1: the local model is an engine of its own (not set up in this test) and still on.
+    expect(snap(m).engine).toMatchObject({ state: 'missing', name: 'Local model' });
+    expect(await m.command({ type: 'setEngineEnabled', engineId: 'local', enabled: false })).toEqual({ ok: true });
     expect(snap(m).engine).toMatchObject({ state: 'missing', name: 'No AI engine' });
     expect(await m.command({ type: 'submitGoal', text: 'Hello there' })).toMatchObject({ ok: false, error: expect.stringMatching(/switched off/) });
   });

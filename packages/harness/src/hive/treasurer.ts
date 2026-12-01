@@ -1,7 +1,7 @@
 import type { EngineId } from '@insectoids/shared';
 import type { OutcomeStat } from '@insectoids/brain';
 import type { Effort } from '../claude/args';
-import { EFFORTS, type ModelTiers, type Route, type RouteInput, TIERS, type Tier, budgetForTier, isManagerRole } from './router';
+import { EFFORTS, GOOD_ENOUGH, MIN_SAMPLES, type ModelTiers, type Route, type RouteInput, TIERS, type Tier, budgetForTier, isManagerRole } from './router';
 
 /**
  * The Treasurer's learning router (Hive 02-D9 P1; Phase 2 A5).
@@ -38,8 +38,7 @@ export interface LearnOptions {
   threshold?: number;
 }
 
-export const MIN_SAMPLES = 5;
-export const GOOD_ENOUGH = 0.8;
+export { GOOD_ENOUGH, MIN_SAMPLES };
 
 /** mulberry32: a small, fast, seedable RNG (deterministic tests, varied choices in real use). */
 export function seededRng(seed: number): () => number {
@@ -108,8 +107,19 @@ export function learnRoute(o: LearnOptions): Route {
 
   const ti = TIERS.indexOf(rule.tier);
   const ei = EFFORTS.indexOf(rule.effort);
-  const stat = (engine: EngineId, tier: Tier, effort: Effort): OutcomeStat | undefined =>
-    o.stats.find((s) => s.engine === engine && s.tier === tier && s.effort === effort);
+  // Per model (Phase 5 B1): only runs of the model that would run now count, so a new model starts fresh.
+  const stat = (engine: LearnEngine, tier: Tier, effort: Effort): { successes: number; failures: number; avgCostPerSuccess: number | null } | undefined => {
+    const rows = o.stats.filter((s) => s.engine === engine.id && s.tier === tier && s.effort === effort && s.model === engine.models[tier]);
+    if (!rows.length) return undefined;
+    const successes = rows.reduce((n, r) => n + r.successes, 0);
+    const costs = rows.filter((r) => r.avgCostPerSuccess !== null && r.successes > 0);
+    const costed = costs.reduce((n, r) => n + r.successes, 0);
+    return {
+      successes,
+      failures: rows.reduce((n, r) => n + r.failures, 0),
+      avgCostPerSuccess: costed ? costs.reduce((n, r) => n + r.avgCostPerSuccess! * r.successes, 0) / costed : null,
+    };
+  };
 
   const ways: Way[] = [];
   for (const engine of o.engines) {
@@ -119,7 +129,7 @@ export function learnRoute(o: LearnOptions): Route {
       for (const e of efforts) {
         const tier = TIERS[t]!;
         const effort = EFFORTS[e]!;
-        const s = stat(engine.id, tier, effort);
+        const s = stat(engine, tier, effort);
         ways.push({
           engine,
           tier,

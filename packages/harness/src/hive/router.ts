@@ -154,24 +154,61 @@ export interface EngineCandidate {
   near?: boolean;
   /** Free to run (a model on this computer): light work goes here first (02-D9 P1). */
   free?: boolean;
+  /**
+   * What the free model may take (Phase 5 B1, from the model table): 'light' = light work only; 'standard' also
+   * takes first-try, normal-priority documentation and test cards. Unknown = light.
+   */
+  freeTier?: 'light' | 'standard';
+}
+
+/** A way of running needs this many finished runs before its record counts (the learning router's rule). */
+export const MIN_SAMPLES = 5;
+/** Good enough: the share of runs that should pass. */
+export const GOOD_ENOUGH = 0.8;
+
+/** How the free model did on one kind of work (one caste's cards), counted per model. */
+export interface FreeRecord {
+  successes: number;
+  failures: number;
 }
 
 /**
- * The free engine for this run, if the rule route is light work and a free engine may take it: the cheapest
- * model that can do it (02-D9 P1). Light = the light tier (a low-priority card on its first try, the Scout).
- * Retries raise the tier, so a struggling card moves to the user's stronger engine on its own.
+ * The free model did this kind of work badly (Phase 5 B1): enough finished runs, and the expected pass rate
+ * ((successes + 1) / (runs + 2), so a few runs never decide alone) below GOOD_ENOUGH. Such work goes back to
+ * the paid engines on its own.
+ */
+export function freeRecordWeak(r: FreeRecord | null | undefined, minSamples = MIN_SAMPLES, goodEnough = GOOD_ENOUGH): boolean {
+  if (!r) return false;
+  const n = r.successes + r.failures;
+  return n >= minSamples && (r.successes + 1) / (n + 2) < goodEnough;
+}
+
+/** Castes whose normal-priority cards a standard-tier local model may take (Phase 5 B1): documentation and tests. */
+export const LOCAL_STANDARD_ROLES: ReadonlySet<RouteInput['role']> = new Set(['documenter', 'tester']);
+
+/**
+ * The free engine for this run, if a free engine may take it: the cheapest model that can do it (02-D9 P1).
+ * - Light work: the light tier (a low-priority card on its first try, the Scout, Ask the Brain).
+ * - A standard-tier local model also takes first-try, normal-priority documentation and test cards (Phase 5 B1).
+ * - Never the Queen or the Inspector, and never a retry: retries raise the tier, so a struggling card moves to the
+ *   user's stronger engine on its own.
+ * - `record` is how the free model did on this caste's cards (per model); a weak record sends the work back.
  */
 export function freeEngineFor(
   input: RouteInput,
   candidates: readonly EngineCandidate[],
   routeCard: (i: RouteInput, m: ModelTiers, e: EngineId) => Route,
+  record?: (engine: EngineId) => FreeRecord | null,
 ): EngineId | null {
   if (input.role === 'queen' || input.role === 'inspector') return null;
   // A retry (or the Foreman asking for more) never goes back to the free model: it already struggled there.
   if (input.attempts > 0 || input.minTier) return null;
   const free = allowedEngines(input.role, candidates).find((c) => c.free);
   if (!free) return null;
-  return routeCard(input, { strongest: '', standard: '', light: '' }, free.id).tier === 'light' ? free.id : null;
+  const tier = routeCard(input, { strongest: '', standard: '', light: '' }, free.id).tier;
+  const fits = tier === 'light' || (free.freeTier === 'standard' && tier === 'standard' && input.priority === 'normal' && LOCAL_STANDARD_ROLES.has(input.role));
+  if (!fits) return null;
+  return freeRecordWeak(record?.(free.id)) ? null : free.id;
 }
 
 /** Roles that never change files or run side-effecting commands: an engine limited to read-only work may take them. */
@@ -187,7 +224,11 @@ export const isReadOnlyRole = (role: RouteInput['role']): boolean => READ_ONLY_R
  */
 export function pickEngine(role: RouteInput['role'], candidates: readonly EngineCandidate[]): EngineId | null {
   const usable = allowedEngines(role, candidates);
-  return (usable.find((c) => !c.near) ?? usable[0])?.id ?? null;
+  // A free model takes only what freeEngineFor gives it (Phase 5 B1): everything else goes to a paid engine, even
+  // one the user listed after it. Only when no paid engine can run does the free one stand in.
+  const paid = usable.filter((c) => !c.free);
+  const pool = paid.length ? paid : usable;
+  return (pool.find((c) => !c.near) ?? pool[0])?.id ?? null;
 }
 
 /**

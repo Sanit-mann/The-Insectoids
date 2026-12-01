@@ -50,11 +50,13 @@ export interface RoleSum {
   passRate: number | null;
 }
 
-/** Learning numbers for one way of running a caste's cards (engine × tier × effort). */
+/** Learning numbers for one way of running a caste's cards (engine × tier × model × effort; the model since Phase 5 B1). */
 export interface OutcomeStat {
   role: string;
   engine: string;
   tier: string;
+  /** The model that ran (as reported), so a new model starts with a clean record. */
+  model: string;
   effort: string;
   successes: number;
   failures: number;
@@ -158,18 +160,19 @@ export class OutcomeStore {
   stats(role: string): OutcomeStat[] {
     const rows = this.db
       .prepare(
-        `SELECT engine, tier, effort,
+        `SELECT engine, tier, model, effort,
            SUM(CASE WHEN result = 'pass' THEN 1 ELSE 0 END) AS successes,
            SUM(CASE WHEN result IN ('fail', 'error') THEN 1 ELSE 0 END) AS failures,
            AVG(CASE WHEN result = 'pass' AND cost_usd > 0 THEN cost_usd END) AS avg_cost
          FROM run_outcomes WHERE role = ? AND result IN ('pass', 'fail', 'error')
-         GROUP BY engine, tier, effort`,
+         GROUP BY engine, tier, model, effort`,
       )
-      .all(role) as Array<{ engine: string; tier: string; effort: string; successes: number; failures: number; avg_cost: number | null }>;
+      .all(role) as Array<{ engine: string; tier: string; model: string; effort: string; successes: number; failures: number; avg_cost: number | null }>;
     return rows.map((r) => ({
       role,
       engine: r.engine,
       tier: r.tier,
+      model: r.model,
       effort: r.effort,
       successes: r.successes,
       failures: r.failures,

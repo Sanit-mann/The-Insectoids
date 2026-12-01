@@ -7,7 +7,7 @@ export interface ReadyProviderInfo {
   local: boolean;
   models: ProviderView['models'];
   /** Context length and tool support, when known (the local model's provider always has them). */
-  limits?: { contextLength: number; tools: boolean };
+  limits?: { contextLength: number; tools: boolean; tier?: 'light' | 'standard' };
 }
 
 /**
@@ -17,5 +17,5 @@ export interface ReadyProviderInfo {
 export function readyProviders(views: ProviderView[]): ReadyProviderInfo[] {
   return views
     .filter((v) => v.enabled && v.status === 'ready' && v.lastTestedAt !== null)
-    .map((v) => ({ id: v.id, label: v.label, local: v.local, models: v.models, ...(v.limits ? { limits: v.limits } : {}) }));
+    .map((v) => ({ id: v.id, label: v.label, local: v.local, models: v.models, ...(v.limits ? { limits: { contextLength: v.limits.contextLength, tools: v.limits.tools, ...(v.limits.tier ? { tier: v.limits.tier } : {}) } } : {}) }));
 }

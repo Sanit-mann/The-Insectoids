@@ -218,7 +218,15 @@ export interface OpenCodeAdapterOptions {
   detect?: () => Promise<OpenCodeInstall>;
   systemConfig?: () => string | null;
   run?: typeof runOpenCode;
+  /**
+   * Phase 5 B1: 'local' is the local model from Settings → Local model (only the managed provider, id 'local',
+   * free, with the model table's tier); 'providers' (default) is OpenCode with the user's other providers.
+   */
+  variant?: 'providers' | 'local';
 }
+
+/** The provider Settings → Local model keeps (shared LOCAL_MODEL_PROVIDER_ID). */
+const LOCAL_PROVIDER = 'local-model';
 
 /**
  * OpenCode 2.x: the doorway for API providers (OpenRouter, FreeLLMAPI, Ollama, LM Studio). Its built-in
@@ -226,14 +234,17 @@ export interface OpenCodeAdapterOptions {
  * the provider's key stays in the Vault: OpenCode talks to the local broker with a per-run pass.
  */
 export function opencodeAdapter(o: OpenCodeAdapterOptions): EngineAdapter {
+  const local = o.variant === 'local';
   const hasTools = (): boolean => Boolean(o.hiveTools && existsSync(o.hiveTools));
   let install: Extract<OpenCodeInstall, { status: 'installed' }> | null = null;
   let current: ReadyProvider | null = null;
   let engine: { key: string; engine: Engine } | null = null;
+  // The local model is its own engine: ordinary OpenCode never runs on it, and it runs on nothing else.
+  const mine = (p: ReadyProvider): boolean => (p.id === LOCAL_PROVIDER) === local;
   return {
-    id: 'opencode',
-    name: 'OpenCode',
-    vendor: 'Anomaly (open source, MIT)',
+    id: local ? 'local' : 'opencode',
+    name: local ? 'Local model' : 'OpenCode',
+    vendor: local ? 'On this computer, through Ollama and OpenCode' : 'Anomaly (open source, MIT)',
     get capabilities() {
       return {
         guard: hasTools() ? ('policy-and-tools' as const) : ('read-only' as const),
@@ -242,6 +253,7 @@ export function opencodeAdapter(o: OpenCodeAdapterOptions): EngineAdapter {
         reportsCost: true,
         // A provider on this computer (Ollama, LM Studio, a local FreeLLMAPI) costs nothing per run.
         ...(install && current?.local ? { free: true } : {}),
+        ...(install && local && current?.limits?.tier ? { freeTier: current.limits.tier } : {}),
       };
     },
     // The run's provider decides the models; until one is ready the tiers are placeholders.
@@ -253,12 +265,15 @@ export function opencodeAdapter(o: OpenCodeAdapterOptions): EngineAdapter {
       command: 'npm install -g @opencode/cli@2.2.6',
       note: 'The official package (about 260 MB; its install step copies the program file using PowerShell). Needs Node.js. The hive never runs it without you.',
     },
-    signIn: {
-      command: 'Connections → API providers',
-      note: 'OpenCode needs no sign-in of its own here: add an API provider (OpenRouter, FreeLLMAPI, Ollama or LM Studio) on the API providers tab. Keys stay in the Vault.',
-    },
-    privacyNote:
-      'Local providers (Ollama, LM Studio, a local FreeLLMAPI) keep everything on this computer. Remote providers see your prompts and the code the insects read.',
+    signIn: local
+      ? { command: 'Settings → Local model', note: 'Set up the local model in Settings → Local model; it runs through OpenCode, so OpenCode must be installed too.' }
+      : {
+          command: 'Connections → API providers',
+          note: 'OpenCode needs no sign-in of its own here: add an API provider (OpenRouter, FreeLLMAPI, Ollama or LM Studio) on the API providers tab. Keys stay in the Vault.',
+        },
+    privacyNote: local
+      ? 'Runs on this computer: nothing leaves the PC. It takes the light work (and, for a stronger model, first-try documentation and test cards); the Queen, the Inspector and harder work stay on your paid engines.'
+      : 'Local providers (Ollama, LM Studio, a local FreeLLMAPI) keep everything on this computer. Remote providers see your prompts and the code the insects read.',
     async detect(): Promise<EngineDetection> {
       install = null;
       const found = await (o.detect ?? (() => detectOpenCode()))();
@@ -275,11 +290,23 @@ export function opencodeAdapter(o: OpenCodeAdapterOptions): EngineAdapter {
         };
       }
       const providers = await o.providers().catch(() => [] as ReadyProvider[]);
-      current = providers[0] ?? null;
+      current = providers.find(mine) ?? null;
       if (!current) {
-        return { state: 'signed-out', version: found.version, message: 'Add an API provider on the API providers tab, switch it on and test it; then OpenCode is ready.' };
+        return local
+          ? { state: 'signed-out', version: found.version, message: 'Set up a local model in Settings → Local model; then it takes the light work.' }
+          : { state: 'signed-out', version: found.version, message: 'Add an API provider on the API providers tab, switch it on and test it; then OpenCode is ready.' };
       }
       install = found;
+      if (local) {
+        const takes = current.limits?.tier === 'standard' ? 'light work and first-try documentation and test cards' : 'light work';
+        return {
+          state: 'ready',
+          version: found.version,
+          message: hasTools()
+            ? `${current.label} is ready on this computer (OpenCode ${found.version}). It takes ${takes}.`
+            : `${current.label} is ready on this computer, for read-only work only: the hive tools aren't built (run "pnpm build:doors").`,
+        };
+      }
       const where = current.local ? ' (runs on this computer)' : '';
       return {
         state: 'ready',
@@ -290,7 +317,7 @@ export function opencodeAdapter(o: OpenCodeAdapterOptions): EngineAdapter {
       };
     },
     create(): Engine {
-      if (!install) throw new Error('OpenCode is not ready.');
+      if (!install) throw new Error(local ? 'The local model is not ready.' : 'OpenCode is not ready.');
       const tools = hasTools() ? o.hiveTools : null;
       const key = `${install.command}|${(install.args ?? []).join(' ')}|${tools ?? ''}`;
       if (engine?.key !== key) {

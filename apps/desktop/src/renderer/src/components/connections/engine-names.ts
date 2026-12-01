@@ -15,6 +15,7 @@ export const ENGINE_NAMES: Record<EngineId, string> = {
   pi: 'Pi',
   antigravity: 'Antigravity',
   custom: 'Custom command',
+  local: 'Local model',
   fake: 'Test engine',
 };
 

@@ -80,6 +80,8 @@ export const EngineIdSchema = z.enum([
   'claude', 'gemini', 'codex', 'opencode',
   // Phase 4 B: more engines, most as presets on the generic command engine; 'custom' is the user's own command.
   'copilot', 'cursor', 'qwen', 'grok', 'kimi', 'crush', 'pi', 'antigravity', 'custom',
+  // Phase 5 B1: the local model (Settings → Local model) through OpenCode, free, with its own routing rules.
+  'local',
   'fake',
 ]);
 export type EngineId = z.infer<typeof EngineIdSchema>;

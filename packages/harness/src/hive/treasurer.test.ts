@@ -17,8 +17,10 @@ import { type LearnEngine, learnRoute, sampleBeta, seededRng } from './treasurer
 const claude: LearnEngine = { id: 'claude', name: 'Claude Code', models: { strongest: 'opus', standard: 'sonnet', light: 'haiku' }, efforts: ['low', 'medium', 'high', 'max'] };
 const open: LearnEngine = { id: 'opencode', name: 'OpenCode', models: { strongest: 'big', standard: 'mid', light: 'small' }, efforts: null };
 const coder: RouteInput = { role: 'coder', priority: 'normal', attempts: 0 };
-const stat = (engine: string, tier: string, effort: string, successes: number, failures: number, avg: number | null = null): OutcomeStat => ({
-  role: 'coder', engine, tier, effort, successes, failures, avgCostPerSuccess: avg,
+/** The model each engine runs at a tier (what the hive records for a run). */
+const modelOf = (engine: string, tier: string): string => ([claude, open].find((e) => e.id === engine)?.models as Record<string, string> | undefined)?.[tier] ?? tier;
+const stat = (engine: string, tier: string, effort: string, successes: number, failures: number, avg: number | null = null, model = modelOf(engine, tier)): OutcomeStat => ({
+  role: 'coder', engine, tier, model, effort, successes, failures, avgCostPerSuccess: avg,
 });
 
 describe('vendor usage limits', () => {
@@ -63,6 +65,14 @@ describe('the learning router', () => {
     const r = learnRoute({ input: coder, rule, engines: [claude], stats, rng: seededRng(7) });
     expect(r).toMatchObject({ engine: 'claude', tier: 'light', model: 'haiku', effort: 'medium', maxBudgetUsd: 0.5 });
     expect(r.reason).toMatch(/^learned: Claude Code haiku·medium passed 19\/19 coder cards \(avg \$0\.05\), cheaper than the rule route$/);
+  });
+
+  it('learns per model: runs of an earlier model at that tier don’t count for the one that runs now (Phase 5 B1)', () => {
+    const old = [stat('claude', 'light', 'medium', 19, 0, 0.05, 'haiku-old')];
+    expect(learnRoute({ input: coder, rule, engines: [claude], stats: old, rng: seededRng(7) })).toBe(rule);
+    // Two rows of the current model (e.g. reported under different effort-free names) add up.
+    const now = [stat('claude', 'light', 'medium', 10, 0, 0.05), stat('claude', 'light', 'medium', 9, 0, 0.05), ...old];
+    expect(learnRoute({ input: coder, rule, engines: [claude], stats: now, rng: seededRng(7) }).reason).toMatch(/passed 19\/19 coder cards/);
   });
 
   it('takes the most likely to succeed when nothing is good enough', () => {

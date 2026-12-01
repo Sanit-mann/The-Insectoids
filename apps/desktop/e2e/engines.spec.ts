@@ -29,6 +29,8 @@ test('lists every engine: the scripted one ready, the other engines listed but n
     ['codex', 'missing'],
     // A real engine since A4; in scripted mode it is listed but never checked or run.
     ['opencode', 'missing'],
+    // Phase 5 B1: the local model (Settings → Local model), its own free engine on OpenCode; listed but never run here.
+    ['local', 'missing'],
     // Phase 4 B2: on the command engine; listed but never checked or run here, and off until switched on.
     ['copilot', 'missing'],
     // Phase 4 B3: listed with its real install, but it can't be guarded yet (waits for container mode).
@@ -60,6 +62,7 @@ test('lists every engine: the scripted one ready, the other engines listed but n
   expect(gemini.message).toMatch(/Not checked/);
   expect(gemini.install?.command).toBe('npm install -g @google/gemini-cli');
   expect(s.engines.find((e) => e.id === 'claude')!.signIn?.command).toBe('claude auth login');
+  expect(s.engines.find((e) => e.id === 'local')).toMatchObject({ name: 'Local model', signIn: { command: 'Settings → Local model' }, install: { command: 'npm install -g @opencode/cli@2.2.6' } });
   expect(s.engine.state).toBe('fake');
 });
 
@@ -67,7 +70,7 @@ test('switching engines off and on, and reordering them', async () => {
   expect(await command({ type: 'setEngineEnabled', engineId: 'gemini', enabled: false })).toEqual({ ok: true });
   expect(await command({ type: 'setEngineOrder', order: ['fake', 'opencode'] })).toEqual({ ok: true });
   let s = await snap();
-  expect(s.engines.map((e) => e.id)).toEqual(['fake', 'opencode', 'claude', 'gemini', 'codex', 'copilot', 'cursor', 'qwen', 'grok', 'kimi', 'crush', 'pi', 'antigravity']);
+  expect(s.engines.map((e) => e.id)).toEqual(['fake', 'opencode', 'claude', 'gemini', 'codex', 'local', 'copilot', 'cursor', 'qwen', 'grok', 'kimi', 'crush', 'pi', 'antigravity']);
   expect(s.engines.find((e) => e.id === 'gemini')!.enabled).toBe(false);
   expect(await command({ type: 'setEngineEnabled', engineId: 'gemini', enabled: true })).toEqual({ ok: true });
   s = await snap();

@@ -257,7 +257,7 @@ export class LocalModelService {
       secretRef: null,
       models: { strongest: result.copy, standard: result.copy, light: result.copy },
       enabled: this.#d.providers.get(LOCAL_MODEL_PROVIDER_ID)?.enabled ?? true,
-      limits: { contextLength: result.contextLength, tools: result.capabilities.includes('tools') },
+      limits: { contextLength: result.contextLength, tools: result.capabilities.includes('tools'), tier: entry.tier },
       managed: 'local-model',
     };
     this.#d.providers.save(provider);

@@ -16,7 +16,7 @@ export interface ReadyProvider {
   local: boolean;
   models: ModelTiers;
   /** Context length and tool support, when known (Phase 5 A5); otherwise OpenCode assumes 128K and tools. */
-  limits?: { contextLength: number; tools: boolean };
+  limits?: { contextLength: number; tools: boolean; tier?: 'light' | 'standard' };
 }
 
 /**

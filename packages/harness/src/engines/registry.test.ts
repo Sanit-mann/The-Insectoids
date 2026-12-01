@@ -181,3 +181,58 @@ describe('which engine runs what (pickEngine)', () => {
     expect(pickEngine('coder', [])).toBeNull();
   });
 });
+
+describe('the local model in the registry (Phase 5 B1: which work goes local)', () => {
+  /** The local model as the registry sees it: free, all tiers on the app's copy, with the table's tier. */
+  function localAdapter(tier: 'light' | 'standard'): EngineAdapter {
+    const a = adapter('local', ready, { guard: 'policy-and-tools' });
+    return { ...a, name: 'Local model', capabilities: { ...a.capabilities, effort: null, free: true, freeTier: tier }, models: { strongest: 'insectoids-flint-40b', standard: 'insectoids-flint-40b', light: 'insectoids-flint-40b' } };
+  }
+  const make = async (tier: 'light' | 'standard', stats: Parameters<EngineRegistry['setLearning']>[0] = null): Promise<EngineRegistry> => {
+    // The user put the local model first; it still only gets what its tier allows.
+    const r = new EngineRegistry([localAdapter(tier), adapter('claude', ready)]);
+    await r.detectAll();
+    r.setLearning(stats);
+    return r;
+  };
+  const stat = (model: string, successes: number, failures: number) => ({ role: 'tester', engine: 'local', tier: 'standard', model, effort: 'medium', successes, failures, avgCostPerSuccess: null });
+
+  it('routes by tier: light work local; a standard-tier model also first-try documentation and test cards', async () => {
+    const light = await make('light');
+    expect(light.route({ role: 'documenter', priority: 'low', attempts: 0 }, routeCard)).toMatchObject({ engine: 'local', reason: expect.stringMatching(/^rule: light work goes to the free model on this computer \(Local model\)/) });
+    expect(light.route({ role: 'tester', priority: 'normal', attempts: 0 }, routeCard).engine).toBe('claude');
+    const standard = await make('standard');
+    expect(standard.route({ role: 'tester', priority: 'normal', attempts: 0 }, routeCard)).toMatchObject({
+      engine: 'local',
+      tier: 'standard',
+      model: 'insectoids-flint-40b',
+      reason: expect.stringMatching(/^rule: the local model takes first-try documentation and test cards \(its tier is standard\)/),
+    });
+    expect(standard.route({ role: 'coder', priority: 'normal', attempts: 0 }, routeCard).engine).toBe('claude');
+  });
+
+  it('the Queen, the Inspector and retries stay on the paid engine, even with the local model first', async () => {
+    const r = await make('standard');
+    expect(r.route({ role: 'queen', priority: 'normal', attempts: 0 }, routeCard).engine).toBe('claude');
+    expect(r.route({ role: 'inspector', priority: 'low', attempts: 0 }, routeCard).engine).toBe('claude');
+    expect(r.route({ role: 'documenter', priority: 'low', attempts: 1 }, routeCard).engine).toBe('claude');
+    expect(r.route({ role: 'tester', priority: 'normal', attempts: 2 }, routeCard).engine).toBe('claude');
+  });
+
+  it('learning moves work away after failures, per model: a new model starts fresh', async () => {
+    const weak = await make('standard', { stats: () => [stat('insectoids-flint-40b', 2, 5)], rng: () => 0.5 });
+    expect(weak.route({ role: 'tester', priority: 'normal', attempts: 0 }, routeCard)).toMatchObject({
+      engine: 'claude',
+      reason: expect.stringMatching(/^learned: Local model passed 2\/7 tester cards, so they go to a paid engine; rule: normal priority card/),
+    });
+    // The same record from an earlier local model doesn't count against this one.
+    const fresh = await make('standard', { stats: () => [stat('insectoids-qwen3-8b', 2, 5)], rng: () => 0.5 });
+    expect(fresh.route({ role: 'tester', priority: 'normal', attempts: 0 }, routeCard).engine).toBe('local');
+  });
+
+  it('stands in for everything when no paid engine can run, and says so', async () => {
+    const r = new EngineRegistry([localAdapter('light'), adapter('claude', signedOut)]);
+    await r.detectAll();
+    expect(r.route({ role: 'coder', priority: 'high', attempts: 0 }, routeCard)).toMatchObject({ engine: 'local', reason: expect.stringMatching(/^fallback: no paid engine can run now, so the local model stands in/) });
+  });
+});

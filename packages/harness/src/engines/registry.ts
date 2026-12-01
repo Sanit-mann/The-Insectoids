@@ -2,7 +2,7 @@ import type { EngineCard, EngineId } from '@insectoids/shared';
 import type { Effort } from '../claude/args';
 import type { Engine, EngineRequest, EngineResult, EngineRun } from '../hive/engine';
 import type { OutcomeStat } from '@insectoids/brain';
-import { type EngineCandidate, type GuardKind, type ModelTiers, type Route, type RouteInput, allowedEngines, freeEngineFor, pickEngine } from '../hive/router';
+import { type EngineCandidate, type FreeRecord, type GuardKind, type ModelTiers, type Route, type RouteInput, allowedEngines, freeEngineFor, pickEngine } from '../hive/router';
 import { learnRoute } from '../hive/treasurer';
 
 /** What an engine can do (Connections 04-D2). The router and the UI read this; nothing is assumed. */
@@ -20,6 +20,8 @@ export interface EngineCapabilities {
    * first (02-D9 P1: the cheapest model that can do it).
    */
   free?: boolean;
+  /** What a free model may take (Phase 5 B1, from the model table); unknown = light work only. */
+  freeTier?: 'light' | 'standard';
   /**
    * Paid by the user's plan (Claude, Copilot, …): no extra charge per run, it counts toward the plan's usage
    * limits. Estimates say "your subscription" instead of a price.
@@ -198,6 +200,7 @@ export class EngineRegistry {
         ready: this.isReady(id),
         guard: this.#adapters.get(id)!.capabilities.guard,
         ...(this.#adapters.get(id)!.capabilities.free ? { free: true } : {}),
+        ...(this.#adapters.get(id)!.capabilities.freeTier ? { freeTier: this.#adapters.get(id)!.capabilities.freeTier } : {}),
         ...(limit?.exhausted ? { exhausted: true } : {}),
         ...(limit?.near ? { near: true } : {}),
       };
@@ -216,14 +219,29 @@ export class EngineRegistry {
    */
   route(input: RouteInput, routeCard: (i: RouteInput, m: ModelTiers, e: EngineId) => Route): Route {
     const candidates = this.candidates();
-    // Light work goes to a free engine first (02-D9 P1: the cheapest model that can do it). Retries and
-    // anything heavier keep the user's order, so a stronger model takes over when the local one struggles.
-    const free = freeEngineFor(input, candidates, routeCard);
+    // Light work goes to a free engine first (02-D9 P1: the cheapest model that can do it); a standard-tier local
+    // model also takes first-try documentation and test cards (Phase 5 B1). Retries and anything heavier go to the
+    // paid engines, so a stronger model takes over when the local one struggles. How the free model did on this
+    // caste's cards (per model) sends that work back to the paid engines once its record is weak.
+    const stats = this.#learning?.stats(input.role) ?? [];
+    const record = (engine: EngineId): FreeRecord | null => {
+      const models = new Set(Object.values(this.#adapters.get(engine)?.models ?? {}));
+      const rows = stats.filter((s) => s.engine === engine && models.has(s.model));
+      return rows.length ? { successes: rows.reduce((n, r) => n + r.successes, 0), failures: rows.reduce((n, r) => n + r.failures, 0) } : null;
+    };
+    const free = freeEngineFor(input, candidates, routeCard, record);
     if (free) {
       const a = this.#adapters.get(free)!;
       const r = routeCard(input, a.models!, free);
-      return { ...r, reason: `rule: light work goes to the free model on this computer (${a.name}); ${r.reason.replace(/^rule: /, '')}` };
+      const why = r.tier === 'light' ? 'light work goes to the free model on this computer' : 'the local model takes first-try documentation and test cards (its tier is standard)';
+      return { ...r, reason: `rule: ${why} (${a.name}); ${r.reason.replace(/^rule: /, '')}` };
     }
+    // Free would have taken it but its record on this kind of work is weak: say so on the route.
+    const wouldFree = freeEngineFor(input, candidates, routeCard);
+    const weak = wouldFree ? record(wouldFree) : null;
+    const learnedBack = wouldFree && weak
+      ? `learned: ${this.#adapters.get(wouldFree)!.name} passed ${weak.successes}/${weak.successes + weak.failures} ${input.role} cards, so they go to a paid engine`
+      : null;
     const picked = pickEngine(input.role, candidates);
     const fallback = this.#order.find((id) => this.#adapters.get(id)?.models) ?? this.#order[0]!;
     const id = picked ?? fallback;
@@ -235,14 +253,21 @@ export class EngineRegistry {
       const why = (this.#limitState(first.id)?.message ?? `${first.id} is at its usage limit`).replace(/\.$/, '');
       rule = { ...rule, reason: `fallback: ${why}; ${rule.reason}` };
     }
+    // Only a free engine can run right now: it stands in for work beyond its tier, and says so.
+    if (picked && candidates.find((c) => c.id === picked)?.free) {
+      rule = { ...rule, reason: `fallback: no paid engine can run now, so the local model stands in; ${rule.reason}` };
+      return rule;
+    }
+    if (learnedBack) rule = { ...rule, reason: `${learnedBack}; ${rule.reason}` };
     if (!picked || !this.#learning) return rule;
-    const engines = allowedEngines(input.role, candidates).flatMap((c) => {
+    // The learner chooses among the paid engines only: what goes local is freeEngineFor's call (by tier and record).
+    const engines = allowedEngines(input.role, candidates).filter((c) => !c.free).flatMap((c) => {
       const a = this.#adapters.get(c.id);
       return a?.models ? [{ id: c.id, name: a.name, models: a.models, efforts: a.capabilities.effort, ...(c.near ? { near: true } : {}) }] : [];
     });
     const learned = learnRoute({ input, rule, engines, stats: this.#learning.stats(input.role), rng: this.#learning.rng });
     // Keep a fallback note in front of a learned reason too.
-    return learned === rule || !rule.reason.startsWith('fallback:') ? learned : { ...learned, reason: `${rule.reason.split('; ')[0]}; ${learned.reason}` };
+    return learned === rule || !/^(fallback|learned):/.test(rule.reason) ? learned : { ...learned, reason: `${rule.reason.split('; ')[0]}; ${learned.reason}` };
   }
 
   cards(): Array<Omit<EngineCard, 'usage'>> {

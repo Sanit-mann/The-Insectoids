@@ -578,6 +578,17 @@ export class HiveManager {
       ...(this.#o.opencodeDetect ? { detect: this.#o.opencodeDetect } : {}),
       ...(this.#o.opencodeSystemConfig ? { systemConfig: this.#o.opencodeSystemConfig } : {}),
     });
+    // Phase 5 B1: the local model (Settings → Local model) as its own free engine, on OpenCode with only that provider.
+    const local = opencodeAdapter({
+      variant: 'local',
+      hiveTools: doors?.hiveTools ?? null,
+      runtime: doors?.runtime ?? { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } },
+      runBase: join(this.#o.userDataDir, 'hive', 'local-runs'),
+      providers: this.#o.providers ?? (async () => []),
+      llm: this.#o.llm ?? NO_LLM,
+      ...(this.#o.opencodeDetect ? { detect: this.#o.opencodeDetect } : {}),
+      ...(this.#o.opencodeSystemConfig ? { systemConfig: this.#o.opencodeSystemConfig } : {}),
+    });
     // Engines on the command engine (Phase 4 B): their own tools switched off by their flags, file and shell
     // work through the hive tools. Copilot (B2), Codex (B3) and Qwen Code (B4) are guarded; the rest are listed
     // only, each with the reason, until container mode (D1).
@@ -592,7 +603,7 @@ export class HiveManager {
     };
     const [codex, copilot, cursor] = [command(CODEX_PRESET), command(COPILOT_PRESET), command(CURSOR_PRESET)];
     const more = [QWEN_PRESET, GROK_PRESET, KIMI_PRESET, CRUSH_PRESET, PI_PRESET, ANTIGRAVITY_PRESET].map(command);
-    if (!scripted) return [claude, gemini, codex, opencode, copilot, cursor, ...more];
+    if (!scripted) return [claude, gemini, codex, opencode, local, copilot, cursor, ...more];
     // An engine with no detection (unsupported here, e.g. unguarded) stays as it is, reason and all.
     const listedOnly = (a: EngineAdapter): EngineAdapter => !a.detect ? a : ({
       id: a.id,
@@ -616,7 +627,7 @@ export class HiveManager {
             : { state: 'missing', version: null, message: 'Not checked: the scripted engine runs everything here.' },
     });
     // In tests, OpenCode is real only when the test gave it its own detection (a stand-in binary).
-    return [scripted, listedOnly(claude), listedOnly(gemini), listedOnly(codex), this.#o.opencodeDetect ? opencode : listedOnly(opencode), listedOnly(copilot), listedOnly(cursor), ...more.map(listedOnly)];
+    return [scripted, listedOnly(claude), listedOnly(gemini), listedOnly(codex), this.#o.opencodeDetect ? opencode : listedOnly(opencode), this.#o.opencodeDetect ? local : listedOnly(local), listedOnly(copilot), listedOnly(cursor), ...more.map(listedOnly)];
   }
 
   /** Restore the project and start checking the engine. Never throws: problems become activity lines. */

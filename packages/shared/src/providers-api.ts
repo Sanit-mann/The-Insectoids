@@ -42,7 +42,14 @@ export const ProviderSchema = z.object({
    * What the provider's models can take (Phase 5 A5): their context length and whether they call tools. Absent:
    * unknown, and OpenCode assumes 128K and tools. The local model's provider always has it (from its check).
    */
-  limits: z.object({ contextLength: z.number().int().min(1024).max(10_000_000), tools: z.boolean() }).optional(),
+  limits: z
+    .object({
+      contextLength: z.number().int().min(1024).max(10_000_000),
+      tools: z.boolean(),
+      /** Phase 5 B1: the work the local model may take, from the model table ('standard' also takes some normal-priority cards). */
+      tier: z.enum(['light', 'standard']).optional(),
+    })
+    .optional(),
   /** Set up and kept by Settings → Local model (Phase 5 A5); the provider form doesn't edit it. */
   managed: z.literal('local-model').optional(),
 });
