@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import path, { join } from 'node:path';
 import type { OllamaState } from '@insectoids/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type OllamaDeps, OllamaManager, findUserOllama, parseVersionOutput } from './manager';
@@ -447,15 +447,19 @@ describe('helpers', () => {
     expect(parseVersionOutput('nothing useful')).toBeNull();
   });
 
-  it('finds the user’s Ollama in its usual place or on PATH', async () => {
-    const local = join(dir, 'Local');
-    mkdirSync(join(local, 'Programs', 'Ollama'), { recursive: true });
-    writeFileSync(join(local, 'Programs', 'Ollama', 'ollama.exe'), '');
-    expect(await findUserOllama('win32', { LOCALAPPDATA: local })).toBe(join(local, 'Programs', 'Ollama', 'ollama.exe'));
-    const bin = join(dir, 'bin');
-    mkdirSync(bin);
-    writeFileSync(join(bin, 'ollama.exe'), '');
-    expect(await findUserOllama('win32', { LOCALAPPDATA: join(dir, 'none'), PATH: `${join(dir, 'nothing')};${bin}` })).toBe(join(bin, 'ollama.exe'));
-    expect(await findUserOllama('win32', { LOCALAPPDATA: join(dir, 'none'), PATH: '' })).toBeNull();
+  it('finds the user’s Ollama in its usual place or on PATH, with each system’s own paths', async () => {
+    // A stand-in disk: these checks read the path rules of the system they're given, on any computer (CI runs Linux too).
+    const on = (...files: string[]) => (f: string) => files.includes(f);
+    const W = path.win32;
+    const local = W.join('C:', 'Users', 'me', 'AppData', 'Local');
+    const usual = W.join(local, 'Programs', 'Ollama', 'ollama.exe');
+    expect(await findUserOllama('win32', { LOCALAPPDATA: local }, on(usual))).toBe(usual);
+    const tools = W.join('D:', 'tools', 'bin');
+    const onPath = W.join(tools, 'ollama.exe');
+    expect(await findUserOllama('win32', { LOCALAPPDATA: W.join('C:', 'none'), PATH: `${W.join('C:', 'nothing')};${tools}` }, on(onPath))).toBe(onPath);
+    expect(await findUserOllama('win32', { LOCALAPPDATA: W.join('C:', 'none'), PATH: '' }, on())).toBeNull();
+    expect(await findUserOllama('darwin', {}, on('/opt/homebrew/bin/ollama'))).toBe('/opt/homebrew/bin/ollama');
+    expect(await findUserOllama('linux', { PATH: '/home/me/bin:/usr/bin' }, on('/home/me/bin/ollama'))).toBe('/home/me/bin/ollama');
+    expect(await findUserOllama('linux', { PATH: '' }, on())).toBeNull();
   });
 });

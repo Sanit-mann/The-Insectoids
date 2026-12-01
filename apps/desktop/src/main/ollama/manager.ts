@@ -461,7 +461,7 @@ export class OllamaManager {
 // ---- real dependencies -------------------------------------------------------------------------
 
 /** Where the user's own Ollama program usually is, plus PATH. Never a `.cmd`, never through a shell. */
-export async function findUserOllama(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): Promise<string | null> {
+export async function findUserOllama(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, exists: (file: string) => boolean = existsSync): Promise<string | null> {
   const candidates: string[] = [];
   if (platform === 'win32') {
     const local = env['LOCALAPPDATA'];
@@ -471,13 +471,13 @@ export async function findUserOllama(platform: NodeJS.Platform, env: NodeJS.Proc
   } else {
     candidates.push('/usr/local/bin/ollama', '/usr/bin/ollama');
   }
-  for (const c of candidates) if (existsSync(c)) return c;
+  for (const c of candidates) if (exists(c)) return c;
   const P = platform === 'win32' ? path.win32 : path.posix;
   const name = platform === 'win32' ? 'ollama.exe' : 'ollama';
   for (const dir of (env['PATH'] ?? env['Path'] ?? '').split(platform === 'win32' ? ';' : ':')) {
     if (!dir.trim()) continue;
     const f = P.join(dir.trim(), name);
-    if (existsSync(f)) return f;
+    if (exists(f)) return f;
   }
   return null;
 }
