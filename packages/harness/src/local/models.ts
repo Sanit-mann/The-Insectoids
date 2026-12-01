@@ -54,7 +54,10 @@ export interface LocalModelEntry {
   digest: string | null;
 }
 
-/** The first table (decided 2026-11-15). Measurements are from the RTX 4070 Laptop (8 GB) + 31 GB RAM PC. */
+/**
+ * The first table (decided 2026-11-15). Measurements were first made on an RTX 4070 Laptop (8 GB) with 31 GB RAM, and
+ * on 2026-12-01 again for Flint 40B and Qwen3 8B on an RTX 4080 Laptop (12 GB) with 32 GB RAM (see each note).
+ */
 export const LOCAL_MODELS: readonly LocalModelEntry[] = [
   {
     id: 'flint:40b',
@@ -71,7 +74,7 @@ export const LOCAL_MODELS: readonly LocalModelEntry[] = [
     tier: 'standard',
     listedOn: '2026-10-25',
     checked: true,
-    note: 'Checked 2026-11-15: 21.6 GB at 16K and 32K context, 74% RAM / 26% graphics card on an 8 GB card, 30–40 words a second, tools listed, correct code.',
+    note: 'Checked 2026-11-15: 21.6 GB at 16K and 32K context, 74% RAM / 26% graphics card on an 8 GB card, 30–40 words a second, tools listed, correct code. Checked 2026-12-01 on a 12 GB RTX 4080 Laptop with 32 GB RAM: same build, 21.6 GB at 32K, 41% on the card, 47–50 words a second written, about 510 read, a 21 s load, tool call right.',
     digest: '9543f736310d',
   },
   {
@@ -143,7 +146,7 @@ export const LOCAL_MODELS: readonly LocalModelEntry[] = [
     tier: 'light',
     listedOn: '2025-04-29',
     checked: true,
-    note: 'Checked 2026-11-15: 7.3 GB at 16K context (80% on an 8 GB card), 9.6 GB at 32K; tools listed. Used in the Phase 2 demo.',
+    note: 'Checked 2026-11-15: 7.3 GB at 16K context (80% on an 8 GB card), 9.6 GB at 32K; tools listed. Used in the Phase 2 demo. Checked 2026-12-01 on a 12 GB RTX 4080 Laptop: same build, 7.0 GB at 16K all on the card, 55–57 words a second written, about 3,000 read, tool call right; a real OpenCode card through the hive tools passed.',
     digest: '500a1f067a9f',
   },
   {

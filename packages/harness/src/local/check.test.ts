@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyName, gpuShareOf, judgeSpeed, judgeToolCall, nextSmaller, sameModelName, speedOf, speedPrompt } from './check';
+import { copyName, gpuShareOf, judgeSpeed, judgeToolCall, nextSmaller, sameModelName, speedOf, speedPrompt, warmUpPrompt } from './check';
 import { LOCAL_MODELS, type ModelOption } from './models';
 
 const entry = (id: string) => LOCAL_MODELS.find((e) => e.id === id)!;
@@ -32,6 +32,12 @@ describe('speed', () => {
     expect(judgeSpeed({ tokensPerSecond: 30, promptTokensPerSecond: 300, loadSeconds: 30 })).toEqual({ ok: true, why: null });
     expect(judgeSpeed({ tokensPerSecond: 3.2, promptTokensPerSecond: 300, loadSeconds: 1 }).why).toBe('It writes about 3.2 words a second on this computer; the hive needs at least 8.');
     expect(judgeSpeed({ tokensPerSecond: 20, promptTokensPerSecond: 12, loadSeconds: 1 }).why).toMatch(/reads about 12 words a second/);
+  });
+
+  it('warms up on a prompt as long as the speed test’s, but different', () => {
+    expect(warmUpPrompt().length).toBeGreaterThan(speedPrompt().length * 0.8);
+    expect(warmUpPrompt()).not.toBe(speedPrompt());
+    expect(warmUpPrompt().slice(0, 200)).not.toBe(speedPrompt().slice(0, 200));
   });
 
   it('asks for a long read and a short write', () => {

@@ -9,6 +9,7 @@ import {
   sameModelName,
   speedOf,
   speedPrompt,
+  warmUpPrompt,
 } from '@insectoids/harness';
 import type { LocalModelCheck, LocalModelFallback, LocalModelResult, LocalModelState, OllamaState } from '@insectoids/shared';
 
@@ -289,11 +290,12 @@ export class LocalModelSetup {
 
       this.#set({ status: 'testing', message: `Testing ${model} on this computer (the first load can take a minute)…` });
       const thinks = capabilities.includes('thinking');
-      // Load it first with a tiny request (its load time is measured here), then time a real one. The first answer
-      // right after a model's first load can be several times slower than every later one (measured on the
-      // development PC: 10 words a second straight after the download, 50 from any later cold start). The warm-up's
-      // prompt differs from the speed test's, so Ollama's prompt cache can't make reading look faster than it is.
-      const warmUp = await this.#chat({ model: copy, messages: [{ role: 'user', content: 'Say OK.' }], options: { temperature: 0, num_predict: 1 }, ...(thinks ? { think: false } : {}) }, signal);
+      // Load it first with a long warm-up (its load time is measured here), then time a real one. The first answers
+      // right after a model loads can be several times slower than every later one (measured on the development PC:
+      // Qwen3 8B wrote 10 words a second straight after the download and 50 later; Flint 40B read 70 a second on its
+      // first long prompt and 415–468 later). The warm-up's prompt differs from the speed test's, so Ollama's prompt
+      // cache can't make reading look faster than it is.
+      const warmUp = await this.#chat({ model: copy, messages: [{ role: 'user', content: warmUpPrompt() }], options: { temperature: 0, num_predict: 4 }, ...(thinks ? { think: false } : {}) }, signal);
       const speedReply = await this.#chat(
         { model: copy, messages: [{ role: 'user', content: speedPrompt() }], options: { temperature: 0, num_predict: 160 }, ...(thinks ? { think: false } : {}) },
         signal,

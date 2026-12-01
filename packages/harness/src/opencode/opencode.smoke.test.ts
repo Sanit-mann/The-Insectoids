@@ -6,6 +6,8 @@
  *   INSECTOIDS_SMOKE=1 OPENCODE_SMOKE_MODEL=qwen3:8b pnpm exec vitest run packages/harness/src/opencode/opencode.smoke.test.ts
  *
  * Optional: OPENCODE_SMOKE_BASE (default http://127.0.0.1:11434/v1, Ollama). The model must support tools.
+ * Optional: OPENCODE_SMOKE_CONTEXT, the model's context length (Phase 5 A5: the local model's copy is made with one,
+ * e.g. 16384 for insectoids-qwen3-8b), so the config carries it instead of 128K.
  * It talks to the model server directly with a placeholder pass (no broker, no key): for a remote provider,
  * use the app's own API providers tab instead, so the key stays in the Vault.
  *
@@ -29,6 +31,7 @@ import { runOpenCode } from './run';
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const MODEL = process.env['OPENCODE_SMOKE_MODEL'] ?? '';
 const BASE = process.env['OPENCODE_SMOKE_BASE'] ?? 'http://127.0.0.1:11434/v1';
+const CONTEXT = Number(process.env['OPENCODE_SMOKE_CONTEXT'] ?? '') || null;
 
 describe.runIf(process.env['INSECTOIDS_SMOKE'] === '1')('real OpenCode', () => {
   let root: string;
@@ -73,6 +76,7 @@ describe.runIf(process.env['INSECTOIDS_SMOKE'] === '1')('real OpenCode', () => {
       title: 'Smoke test',
       model: MODEL,
       tiers: { strongest: MODEL, standard: MODEL, light: MODEL },
+      ...(CONTEXT ? { limits: { contextLength: CONTEXT, tools: true } } : {}),
       baseUrl: BASE,
       pass: 'local-no-key',
       local: true,

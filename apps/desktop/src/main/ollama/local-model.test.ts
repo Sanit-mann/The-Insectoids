@@ -182,7 +182,9 @@ describe('setting up the local model', () => {
     expect(create).toEqual({ model: 'insectoids-flint-40b', from: 'flint:40b', parameters: { num_ctx: 32_768 }, stream: false });
     const [warm, speed, tool] = o.calls.filter((c) => c.path === '/api/chat').map((c) => c.body);
     // The model is loaded by a tiny request first; the speed test then reads a different, long prompt.
-    expect(warm).toMatchObject({ model: 'insectoids-flint-40b', options: { num_predict: 1 } });
+    expect(warm).toMatchObject({ model: 'insectoids-flint-40b', options: { num_predict: 4 } });
+    // The warm-up reads a long prompt too (the first long prompt after a load is slow), but not the same one.
+    expect((warm!['messages'] as { content: string }[])[0]!.content.length).toBeGreaterThan(5_000);
     expect((warm!['messages'] as { content: string }[])[0]!.content).not.toBe((speed!['messages'] as { content: string }[])[0]!.content);
     expect(speed).toMatchObject({ model: 'insectoids-flint-40b', stream: false, think: false, options: { temperature: 0 } });
     expect(tool).toMatchObject({ model: 'insectoids-flint-40b', keep_alive: 0, tools: [{ function: { name: 'add_numbers' } }] });

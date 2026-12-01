@@ -104,6 +104,18 @@ export function speedPrompt(): string {
   return `${lines.join('\n')}\n\nList the numbers from 1 to 40, one per line, each followed by the word "done". Nothing else.`;
 }
 
+/**
+ * The warm-up before the speed test: as long as the speed test's prompt but different text (so Ollama's prompt cache
+ * can't make the speed test look faster), with a one-word answer. The first long prompt after a fresh load reads
+ * several times slower than every later one (measured on the development PC: Flint 40B read 70 words a second right
+ * after loading and 415–468 from then on), so the speed test measures the second.
+ */
+export function warmUpPrompt(): string {
+  const lines: string[] = [];
+  for (let i = 1; i <= 110; i++) lines.push(`Item ${i}: the Tester logged that case ${i % 9} took ${(i * 41) % 97} ms on branch ${(i * 7) % 30}.`);
+  return `${lines.join('\n')}\n\nHow many items are there? Answer with one number.`;
+}
+
 /** The next model down from `model` among what fits this computer (smaller in memory), or null. */
 export function nextSmaller(pick: Pick<ModelPick, 'options'>, model: string): LocalModelEntry | null {
   const current = pick.options.find((o) => o.entry.id === model)?.entry;
