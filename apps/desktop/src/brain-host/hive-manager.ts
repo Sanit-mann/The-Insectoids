@@ -7,7 +7,7 @@
  * approvals, agent lanes with live output, and an activity log.
  */
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -147,6 +147,7 @@ import { meaningSearchOffView } from './meaning-search';
 import { CodeMapBuilder, codeMapOffView } from './code-map';
 import type { CodeLookupResult } from '@insectoids/shared';
 import type { DoorPaths } from './messages';
+import { hiveDirFor } from '../main/workplace-paths';
 
 /** Longest wait for running agents to wrap up when the project closes. */
 const SETTLE_TIMEOUT_MS = 30_000;
@@ -427,6 +428,8 @@ export class HiveManager {
   readonly #proposer: CadenceProposer;
   /** When the user last read the "while you were away" digest (Phase 3 B1), from the settings file. */
   #digestSeenAt: number;
+  /** The Workplace (08-D10; main sets it with host RPC setWorkplace). Null for setups from before it. */
+  #workplace: string | null = null;
   /** Where the `backup` job writes (main sets it with host RPC setBackupDir; Phase 3 A5). Null until then. */
   #backupDir: string | null = null;
   /** Resolves once main has said where backups go (a backup due right at start waits a little for it). */
@@ -735,6 +738,15 @@ export class HiveManager {
   }
 
   // ---- built-in maintenance jobs (Cadence 05-D7; Phase 3 A5) -------------------------------------
+
+  /**
+   * The Workplace (08-D10): main sends it at every host start and when the user chooses one. A project directly in
+   * it keeps the hive's files (insects' working copies) in Workplace\.hive\<project>; others keep them as before.
+   */
+  setWorkplace(dir: string | null): void {
+    if (dir !== null && (typeof dir !== 'string' || !isAbsolute(dir) || dir.length > 1_000 || dir.includes(String.fromCharCode(0)))) throw new Error('The Workplace must be a full path.');
+    this.#workplace = dir;
+  }
 
   /** Where the `backup` job writes; main sends it at every host start and when the user changes it. */
   setBackupDir(dir: string): void {
@@ -1395,7 +1407,12 @@ export class HiveManager {
 
     await this.#closeProject();
     const data = join(this.#o.userDataDir, 'hive');
-    const workspace = new Workspace({ repoDir: root, worktreesRoot: join(data, 'worktrees', view.shelf) });
+    // The hive's files for this project (08-D10): Workplace\.hive\<project> for a project directly in the Workplace,
+    // unless it already has working copies where projects kept them before (moving them would lose open cards).
+    const legacy = join(data, 'worktrees', view.shelf);
+    const inPlace = hiveDirFor(root, this.#workplace);
+    const hasLegacy = existsSync(legacy) && readdirSync(legacy).length > 0;
+    const workspace = new Workspace({ repoDir: root, worktreesRoot: inPlace && !hasLegacy ? join(inPlace, 'worktrees') : legacy });
     const hive = new Hive({
       brain: this.#o.brain,
       workspace,

@@ -65,6 +65,8 @@ const api = () => window.insectoids.setup;
 export const setupActions = {
   pickBrainFolder: () => run(() => api().pickBrainFolder()),
   useDefaultBrainFolder: () => run(() => api().useDefaultBrainFolder()),
+  pickWorkplace: () => run(() => api().pickWorkplace()),
+  useDefaultWorkplace: () => run(() => api().useDefaultWorkplace()),
   setPreset: (preset: Preset) => run(() => api().setPreset(preset)),
   setKeepAwake: (enabled: boolean) => run(() => api().setKeepAwake(enabled)),
   setNotifications: (enabled: boolean) => run(() => api().setNotifications(enabled)),

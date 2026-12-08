@@ -29,7 +29,7 @@ test('setup walks every step, with two engines, a provider and the sample goal',
   await expect(win.getByRole('heading', { name: 'Welcome to The Insectoids' })).toBeVisible({ timeout: 20_000 });
   await expect(stepLabel()).toHaveText('Step 1 of 9 · Welcome');
   await win.getByRole('button', { name: 'Get started' }).click();
-  await expect(stepLabel()).toHaveText('Step 2 of 9 · Brain folder');
+  await expect(stepLabel()).toHaveText('Step 2 of 9 · Workplace');
   await win.getByRole('button', { name: 'Use this folder' }).click();
 
   // 3. Engines: every engine is listed, two are ready, and Next works.

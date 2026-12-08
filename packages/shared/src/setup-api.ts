@@ -15,6 +15,10 @@ export const SETUP_IPC = {
   pickBrainFolder: 'setup:pick-brain-folder',
   /** Back to the default Brain folder. */
   useDefaultBrainFolder: 'setup:default-brain-folder',
+  /** 08-D10: folder picker for the Workplace; the Brain goes in Workplace\Brain when the current one is empty. */
+  pickWorkplace: 'setup:pick-workplace',
+  /** 08-D10: the default Workplace (a folder named "The Insectoids" in Documents). */
+  useDefaultWorkplace: 'setup:default-workplace',
   setPreset: 'setup:set-preset',
   saveAbout: 'setup:save-about',
   finish: 'setup:finish',
@@ -131,7 +135,7 @@ export const SaveAboutSchema = z.object({
 export type SaveAbout = z.infer<typeof SaveAboutSchema>;
 
 export const ChecklistItemSchema = z.object({
-  id: z.enum(['brain', 'engine', 'about', 'preset', 'project', 'backup', 'providers', 'sample-goal', 'local-model']),
+  id: z.enum(['brain', 'workplace', 'engine', 'about', 'preset', 'project', 'backup', 'providers', 'sample-goal', 'local-model']),
   label: z.string(),
   done: z.boolean(),
   /** Phase in which this item can be completed in the app (later items are shown as "later"). */
@@ -145,6 +149,9 @@ export const SetupStateSchema = z.object({
   completedAt: z.number().nullable(),
   brainDir: z.string(),
   defaultBrainDir: z.string(),
+  /** 08-D10: the Workplace, or null when not chosen yet; the default one is offered first. */
+  workplaceDir: z.string().nullable().default(null),
+  defaultWorkplaceDir: z.string().default(''),
   preset: PresetSchema,
   /** Ids of "about you" questions already answered (saved in the Brain). */
   aboutAnswered: z.array(AboutQuestionIdSchema),
@@ -183,6 +190,9 @@ export type SetupResult = z.infer<typeof SetupResultSchema>;
 export interface SetupApi {
   state(): Promise<SetupState>;
   pickBrainFolder(): Promise<SetupResult>;
+  /** 08-D10: choose the Workplace (a folder picker); the Brain goes in Workplace\Brain when the current one is empty. */
+  pickWorkplace(): Promise<SetupResult>;
+  useDefaultWorkplace(): Promise<SetupResult>;
   useDefaultBrainFolder(): Promise<SetupResult>;
   setPreset(preset: Preset): Promise<SetupResult>;
   saveAbout(input: SaveAbout): Promise<SetupResult>;

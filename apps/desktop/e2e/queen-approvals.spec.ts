@@ -91,7 +91,7 @@ test('without a project the Queen asks for a folder and the composer is not show
   try {
     const { win } = launched;
     await expect(win.getByRole('heading', { name: 'Choose a project for the hive' })).toBeVisible({ timeout: 20_000 });
-    await expect(win.getByRole('button', { name: 'Choose project folder' })).toBeVisible();
+    await expect(win.getByRole('button', { name: 'Open a folder…' })).toBeVisible();
     await expect(win.getByLabel('Message the Queen')).toHaveCount(0);
     await expect(win.getByRole('complementary', { name: 'Hive status' })).toContainText('Nothing is waiting for you.');
   } finally {

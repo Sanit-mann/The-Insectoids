@@ -54,6 +54,12 @@ export const HIVE_IPC = {
   initProject: 'hive:init-project',
   /** The user turned the offer down ("Not this folder"): main forgets it. */
   dismissProjectOffer: 'hive:dismiss-project-offer',
+  /** A new project in the Workplace by name (08-D10): its folder, git, an empty first commit; then it opens. */
+  newProject: 'hive:new-project',
+  /** The user said yes to copying the offered outside folder into the Workplace (no path from the window). */
+  copyProject: 'hive:copy-project',
+  /** The Workplace (08-D10): where it is, and the projects in it. */
+  workplace: 'hive:workplace',
   /** main -> renderer push. */
   event: 'hive:event',
 } as const;
@@ -96,7 +102,30 @@ export const ProjectInitPreviewSchema = z.object({
 });
 export type ProjectInitPreview = z.infer<typeof ProjectInitPreviewSchema>;
 
-/** The folder picker's answer: the opened project, the offer to make the folder a git repository, or null (cancelled). */
+/**
+ * A folder from outside the Workplace (08-D10): what copying it in would do, shown before anything happens. The
+ * original is never touched; the hive works on the copy.
+ */
+export const ProjectCopyPreviewSchema = z.object({
+  source: z.string(),
+  /** Where the copy goes: Workplace\<name>. */
+  target: z.string(),
+  name: z.string(),
+  files: z.number().int().nonnegative(),
+  bytes: z.number().nonnegative(),
+  /** Dependency and build folders not copied (they can be rebuilt), by name. A git clone brings what's committed. */
+  leftOut: z.array(z.string()),
+  /** Set for a git repository (cloned with its history): its branch, and how many uncommitted changes a clone won't bring. */
+  git: z.object({ branch: z.string().nullable(), uncommitted: z.number().int().nonnegative() }).nullable(),
+  /** Why it can't be copied (too big, the Workplace is inside it, …), or null. */
+  refused: z.string().nullable(),
+});
+export type ProjectCopyPreview = z.infer<typeof ProjectCopyPreviewSchema>;
+
+/**
+ * The folder picker's answer: the opened project, the offer to make the folder a git repository, the offer to copy
+ * an outside folder into the Workplace, or null (cancelled).
+ */
 export const PickProjectResultSchema = z
   .union([
     ProjectViewSchema,
@@ -106,12 +135,29 @@ export const PickProjectResultSchema = z
       /** Who the first commit is by: the user's own git name and email, or null for the hive's ("The Insectoids"). */
       commitAs: z.string().nullable(),
     }),
+    z.object({ needsCopy: z.literal(true), preview: ProjectCopyPreviewSchema }),
   ])
   .nullable();
 export type PickProjectResult = z.infer<typeof PickProjectResultSchema>;
 
 export const InitProjectResultSchema = z.union([z.object({ ok: z.literal(true), project: ProjectViewSchema }), z.object({ ok: z.literal(false), error: z.string() })]);
 export type InitProjectResult = z.infer<typeof InitProjectResultSchema>;
+
+/** After copying in: the opened copy, the offer to make the copy a git repository (a plain folder), or why it failed. */
+export const CopyProjectResultSchema = z.union([
+  z.object({ ok: z.literal(true), project: ProjectViewSchema }),
+  z.object({ ok: z.literal(true), needsGitInit: z.literal(true), preview: ProjectInitPreviewSchema, commitAs: z.string().nullable() }),
+  z.object({ ok: z.literal(false), error: z.string() }),
+]);
+export type CopyProjectResult = z.infer<typeof CopyProjectResultSchema>;
+
+/** The Workplace (08-D10). `dir` is null for setups from before it (projects then open where they are). */
+export const WorkplaceViewSchema = z.object({
+  dir: z.string().nullable(),
+  /** Project folders in it (not the Brain or the hive's folder), by name. */
+  projects: z.array(z.object({ name: z.string(), path: z.string() })),
+});
+export type WorkplaceView = z.infer<typeof WorkplaceViewSchema>;
 
 export const EngineViewSchema = z.object({
   /** fake = scripted test engine (e2e and demos without tokens). */
@@ -1271,6 +1317,14 @@ export interface HiveApi {
   initProject(): Promise<InitProjectResult>;
   /** Withdraws the offer the last pickProject made. */
   dismissProjectOffer(): Promise<void>;
+  /** Makes Workplace\<name> a new project (a git repository with an empty first commit) and opens it. */
+  newProject(name: string): Promise<InitProjectResult>;
+  /**
+   * Copies the outside folder the last pickProject offered into the Workplace and opens the copy. A plain folder
+   * comes back as the offer to make the copy a git repository.
+   */
+  copyProject(): Promise<CopyProjectResult>;
+  workplace(): Promise<WorkplaceView>;
   /** Returns an unsubscribe function. */
   onEvent(listener: (e: HivePush) => void): () => void;
 }

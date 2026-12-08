@@ -152,6 +152,61 @@ export function BrainFolder({ state, showNote = true }: { state: SetupState; sho
   );
 }
 
+/**
+ * The Workplace (08-D10): one folder for the Brain, every project, and the hive's files. Until one is chosen the
+ * default is shown as a suggestion. The Brain goes in Workplace\Brain when the Brain in use is still empty; a Brain
+ * that already holds memory stays where it is (and the line below says where).
+ */
+export function WorkplaceFolder({ state, compact = false }: { state: SetupState; compact?: boolean }) {
+  const [busy, setBusy] = useState<'pick' | 'default' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const chosen = state.workplaceDir;
+  const shown = chosen ?? state.defaultWorkplaceDir;
+  const sep = shown.includes('\\') ? '\\' : '/';
+  const brainInside = state.brainDir.toLowerCase() === `${shown}${sep}Brain`.toLowerCase();
+
+  const act = async (kind: 'pick' | 'default'): Promise<void> => {
+    setBusy(kind);
+    setError(null);
+    const r = kind === 'pick' ? await setupActions.pickWorkplace() : await setupActions.useDefaultWorkplace();
+    setBusy(null);
+    if (!r.ok) setError(r.error);
+  };
+
+  return (
+    <div className="flex flex-col gap-3" data-testid="workplace">
+      <div className="flex flex-col gap-1.5 rounded-2xl border border-line bg-surface p-4">
+        <span className="text-xs font-medium text-muted">{chosen ? 'Workplace' : 'Workplace (suggested; nothing is made until you choose)'}</span>
+        <code className="break-all font-mono text-[13px] text-text" data-testid="workplace-dir">
+          {shown}
+        </code>
+        <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0 font-mono text-[12px] text-muted">
+          <li>Brain{sep}: the hive&apos;s memory</li>
+          <li>&lt;project&gt;{sep}: each project&apos;s own files, one folder per project</li>
+          <li>.hive{sep}: the hive&apos;s working copies, kept apart</li>
+        </ul>
+      </div>
+      {chosen && !brainInside ? (
+        <p className="m-0 text-sm text-muted" data-testid="workplace-brain-note">
+          Your Brain already holds memory, so it stays where it is: <code className="break-all font-mono text-[13px]">{state.brainDir}</code>. You can move it in Settings → Brain folder.
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2.5">
+        {!chosen && !compact ? (
+          <Button disabled={busy !== null} onClick={() => void act('default')}>
+            {busy === 'default' ? 'Making it…' : 'Use this folder'}
+          </Button>
+        ) : null}
+        <Button disabled={busy !== null} onClick={() => void act('pick')} variant="outline">
+          <FolderOpen aria-hidden="true" />
+          {busy === 'pick' ? 'Choosing…' : chosen ? 'Choose another folder…' : 'Choose a different folder…'}
+        </Button>
+      </div>
+      {error ? <InlineAlert message={error} onDismiss={() => setError(null)} title="Could not use that folder as the Workplace" tone="error" /> : null}
+    </div>
+  );
+}
+
 // ---- checklist ---------------------------------------------------------------------------------
 
 /** The phase this build is in: checklist items up to it can be done now (C5 made providers and the sample goal real). */

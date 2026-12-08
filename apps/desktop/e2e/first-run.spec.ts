@@ -33,10 +33,10 @@ test('setup walks from welcome to the hive, by keyboard and mouse', async () => 
   await expect(win.locator('#setup-step-1-title')).toBeFocused();
   await win.keyboard.press('Enter');
 
-  // 2. Brain folder: keep the default.
-  await expect(stepLabel()).toHaveText('Step 2 of 9 · Brain folder');
-  await expect(win.getByTestId('brain-dir')).not.toBeEmpty();
-  await expect(win.getByText('Brain folder (default)')).toBeVisible();
+  // 2. Workplace (08-D10): keep the suggested one; the Brain goes inside it.
+  await expect(stepLabel()).toHaveText('Step 2 of 9 · Workplace');
+  await expect(win.getByTestId('workplace-dir')).not.toBeEmpty();
+  await expect(win.getByText('Workplace (suggested; nothing is made until you choose)')).toBeVisible();
   await win.getByRole('button', { name: 'Use this folder' }).click();
 
   // 3. Engines (C5: every engine, as in Connections): the scripted test engine is ready, so Next works.

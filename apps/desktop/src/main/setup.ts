@@ -1,6 +1,7 @@
 import { type BrowserWindow, type IpcMainInvokeEvent, dialog, ipcMain } from 'electron';
 import type { BrainClient } from '@insectoids/brain-service';
-import { join } from 'node:path';
+import { accessSync, constants, mkdirSync } from 'node:fs';
+import { isAbsolute, join, parse, resolve } from 'node:path';
 import {
   type AboutQuestionId,
   BudgetsViewSchema,
@@ -24,6 +25,7 @@ import type { LoginItem } from './login-item';
 import { type Git, PRACTICE_DIR_NAME, PracticeProjectError, SAMPLE_GOAL_TEXT, ensurePracticeProject } from './practice-project';
 import { ABOUT_SOURCE, aboutTitle, buildChecklist, findAboutRecords, readyEngineIds } from './setup-model';
 import { type PastRun, estimateSample } from './setup-sample';
+import { sameDir } from './workplace-paths';
 
 export interface SetupDeps {
   settings: AppSettingsStore;
@@ -50,6 +52,14 @@ export interface SetupDeps {
   switchBrainDir: (dir: string | null) => Promise<string | null>;
   /** e2e only (INSECTOIDS_E2E): the folder the native picker would return, so the real switch can be tested. */
   testPickedFolder?: string;
+  /** 08-D10: the default Workplace (a folder named "The Insectoids" in Documents; a throwaway one under e2e). */
+  defaultWorkplaceDir: string;
+  /** Whether the Brain in use holds any records (an empty one moves to Workplace\Brain; a used one stays). */
+  brainEmpty: () => Promise<boolean>;
+  /** The Workplace changed: tell the Brain host (where the hive's files for projects go). */
+  workplaceChanged: () => void;
+  /** e2e only: the folder the Workplace picker would return. */
+  testPickedWorkplace?: string;
 }
 
 /** First-run setup over IPC (Onboarding 08, Phase 1 Step 9). Every reply carries the fresh state. */
@@ -73,6 +83,8 @@ export function registerSetupIpc(d: SetupDeps): void {
       completedAt: s.onboarding.completedAt ?? null,
       brainDir: d.settings.brainDir,
       defaultBrainDir: d.settings.defaultBrainDir,
+      workplaceDir: s.workplaceDir ?? null,
+      defaultWorkplaceDir: d.defaultWorkplaceDir,
       preset: s.preset,
       aboutAnswered: [...about.keys()],
       readyEngines,
@@ -90,6 +102,7 @@ export function registerSetupIpc(d: SetupDeps): void {
         providers,
         sampleStarted: Boolean(s.sample),
         localModel: d.localModel?.() ?? false,
+        workplace: Boolean(s.workplaceDir),
       }),
     });
   };
@@ -142,6 +155,43 @@ export function registerSetupIpc(d: SetupDeps): void {
   });
 
   handle(SETUP_IPC.useDefaultBrainFolder, async () => result(await d.switchBrainDir(null)));
+
+  /**
+   * 08-D10: the Workplace. Its folder is made if missing. The Brain goes in Workplace\Brain when the Brain in use is
+   * empty (a first setup); a Brain that holds records stays where it is, and setup says so.
+   */
+  const setWorkplace = async (dir: string): Promise<string | null> => {
+    if (!isAbsolute(dir)) return 'The Workplace must be a full path.';
+    if (sameDir(parse(resolve(dir)).root, dir)) return 'Pick a folder, not the root of a drive.';
+    try {
+      mkdirSync(dir, { recursive: true });
+      accessSync(dir, constants.W_OK);
+    } catch (err) {
+      return `The Workplace can't be ${dir}: ${err instanceof Error ? err.message : String(err)}`;
+    }
+    d.settings.update((s) => ({ ...s, workplaceDir: dir }));
+    d.workplaceChanged();
+    const brain = join(dir, 'Brain');
+    if (!sameDir(d.settings.brainDir, brain) && (await d.brainEmpty())) {
+      const err = await d.switchBrainDir(brain);
+      if (err) return err;
+    }
+    return null;
+  };
+  handle(SETUP_IPC.pickWorkplace, async () => {
+    if (d.testPickedWorkplace) return result(await setWorkplace(d.testPickedWorkplace));
+    const win = d.window();
+    const options = {
+      title: 'Choose your Workplace: it holds the Brain and every project',
+      buttonLabel: 'Use this folder',
+      properties: ['openDirectory' as const, 'createDirectory' as const],
+    };
+    const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+    const dir = res.filePaths[0];
+    if (res.canceled || !dir) return result();
+    return result(await setWorkplace(dir));
+  });
+  handle(SETUP_IPC.useDefaultWorkplace, async () => result(await setWorkplace(d.defaultWorkplaceDir)));
 
   handle(SETUP_IPC.setPreset, async (arg) => {
     const preset = PresetSchema.parse(arg);

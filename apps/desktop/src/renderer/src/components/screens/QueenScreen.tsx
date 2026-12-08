@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ApprovalView, ContainerStatus, GoalView, HiveSnapshot } from '@insectoids/shared';
-import { Box, FolderGit2, FolderOpen } from 'lucide-react';
+import { Box, FolderGit2 } from 'lucide-react';
 import { decide } from '@/components/approvals/kinds';
 import { AIPrompt } from '@/components/kokonutui/ai-prompt';
 import { EmptyState } from '@/components/kokonutui/empty-state';
@@ -8,7 +8,7 @@ import { InlineAlert } from '@/components/kokonutui/inline-alert';
 import { useContainerStatus } from '@/components/containers/useContainerStatus';
 import { notReadyWords } from '@/components/containers/words';
 import { GoalThread } from '@/components/queen/GoalThread';
-import { GitInitOffer } from '@/components/queen/GitInitOffer';
+import { ProjectChooser, useWorkplace } from '@/components/queen/ProjectChooser';
 import { useProjectPicker } from '@/components/queen/useProjectPicker';
 import { BrandMark } from '@/components/BrandMark';
 import { refresh, runCommand, useHive } from '@/lib/hive-store';
@@ -71,6 +71,11 @@ function ContainersField({ checked, onChange, status, noteId }: { checked: boole
 export function QueenScreen() {
   const { snapshot: snap, error, loading } = useHive();
   const picker = useProjectPicker();
+  const workplace = useWorkplace();
+  // The chooser is open for the project it was opened on: when another project opens, it closes by itself.
+  const projectPath = snap?.project?.path ?? null;
+  const [changingFor, setChangingFor] = useState<string | null | undefined>(undefined);
+  const changing = changingFor !== undefined && changingFor === projectPath;
   const [budget, setBudget] = useState('');
   const [boxed, setBoxed] = useState(false);
   const containers = useContainerStatus();
@@ -104,13 +109,11 @@ export function QueenScreen() {
     return (
       <div className="mx-auto flex w-full max-w-[860px] flex-1 flex-col justify-center gap-4 p-6">
         <EmptyState
-          description="Pick the folder of the project you want the hive to work on. Insects only ever work in safe copies of it, and nothing reaches your branch without your approval."
+          description="Make a new project in your Workplace, or open a folder you already have. Insects only ever work in safe copies of it, and nothing reaches your branch without your approval."
           icon={FolderGit2}
-          primary={{ label: picker.picking ? 'Opening…' : 'Choose project folder', onClick: () => void picker.pick(), icon: FolderOpen }}
           title="Choose a project for the hive"
         />
-        <GitInitOffer picker={picker} />
-        {picker.error && <InlineAlert message={picker.error} onDismiss={picker.clearError} title="That folder can't be used" tone="error" />}
+        <ProjectChooser picker={picker} workplace={workplace} />
       </div>
     );
   }
@@ -200,8 +203,13 @@ export function QueenScreen() {
                 <span className="min-w-0 truncate" title={snap.project.path}>
                   {snap.project.path}
                 </span>
-                <button className="ml-auto min-h-8 rounded-[8px] px-2 text-honey-text hover:bg-surface-2" onClick={() => void picker.pick()} type="button">
-                  {picker.picking ? 'Opening…' : 'Change project'}
+                <button
+                  aria-expanded={changing}
+                  className="ml-auto min-h-8 rounded-[8px] px-2 text-honey-text hover:bg-surface-2"
+                  onClick={() => setChangingFor(changing ? undefined : projectPath)}
+                  type="button"
+                >
+                  {changing ? 'Keep this project' : 'Change project'}
                 </button>
               </>
             }
@@ -217,8 +225,7 @@ export function QueenScreen() {
               </span>
             </p>
           )}
-          <GitInitOffer picker={picker} />
-          {picker.error && <InlineAlert message={picker.error} onDismiss={picker.clearError} title="That folder can't be used" tone="error" />}
+          {changing || picker.offer || picker.copyOffer || picker.error ? <ProjectChooser picker={picker} workplace={workplace} /> : null}
         </div>
       </div>
     </div>

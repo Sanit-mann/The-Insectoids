@@ -21,6 +21,7 @@ import {
   HardwareInfoSchema,
   type HardwareInfo,
   EngineCardSchema,
+  BrainDashboardViewSchema,
   UPDATE_IPC,
   maintenanceCadenceId,
 } from '@insectoids/shared';
@@ -296,6 +297,8 @@ function startBrain(brainDir: string): BrainHost {
     onStatus: (s) => {
       // A (re)started Brain learns where backups go before anything else can ask it for one.
       backupDirSync.onStatus(host, s);
+      // …and where the Workplace is (08-D10: the hive's files for its projects go in Workplace\.hive).
+      if (s.state === 'ready') void sendWorkplace(host);
       // A (re)started Brain's first snapshot is a new baseline: nothing that already waited notifies (B2).
       if (s.state !== 'ready') notifier.rebaseline();
       scheduleTrayUpdate();
@@ -438,6 +441,14 @@ async function nextBackupAt(): Promise<number | null | undefined> {
  * so a user can point the app at a Brain they already have. Refused while goals are running, because
  * the hive's data lives in the Brain. If the new folder fails, the old Brain is started again.
  */
+/** Tells the Brain host where the Workplace is (08-D10), or null for a setup from before it. */
+async function sendWorkplace(host: BrainHost | null): Promise<void> {
+  if (!host || host.status.state !== 'ready') return;
+  await host.call('setWorkplace', { dir: settings?.value.workplaceDir ?? null }).catch((err: unknown) => {
+    console.log(`[workplace] could not tell the Brain the Workplace: ${err instanceof Error ? err.message : String(err)}`);
+  });
+}
+
 async function switchBrainDir(dir: string | null): Promise<string | null> {
   if (!settings) return 'The app is still starting.';
   const target = dir ?? settings.defaultBrainDir;
@@ -490,12 +501,23 @@ function registerIpc(): void {
     assertTrustedSender,
     switchBrainDir,
     ...(testPickedFolder ? { testPickedFolder } : {}),
+    // 08-D10: the default Workplace is "The Insectoids" in Documents; under e2e a throwaway folder in the test profile.
+    defaultWorkplaceDir: isE2E ? join(app.getPath('userData'), 'workplace') : join(app.getPath('documents'), 'The Insectoids'),
+    brainEmpty: async () => {
+      const h = brainHost;
+      if (!h || h.status.state !== 'ready') return false; // unknown: the Brain stays where it is
+      const dash = await h.call('brainDashboard').then((x) => BrainDashboardViewSchema.parse(x), () => null);
+      return dash !== null && dash.totals.records === 0;
+    },
+    workplaceChanged: () => void sendWorkplace(brainHost),
+    ...(isE2E && process.env['INSECTOIDS_E2E_PICK_WORKPLACE'] ? { testPickedWorkplace: process.env['INSECTOIDS_E2E_PICK_WORKPLACE'] } : {}),
   });
   registerHiveIpc({
     host: () => brainHost,
     window: () => mainWindow,
     assertTrustedSender,
     push: forwardPush,
+    workplace: () => settings?.value.workplaceDir ?? null,
     cadenceDeleted: (id) => {
       try {
         webhookSecrets?.remove(id);

@@ -8,7 +8,7 @@ import { BackupsSetting } from '@/components/settings/Backups';
 import { ContainersSetting } from '@/components/settings/Containers';
 import { LocalModelSetting } from '@/components/settings/LocalModel';
 import { UpdatesSetting } from '@/components/settings/Updates';
-import { BrainFolder, Checklist, PresetCards } from '@/components/setup/parts';
+import { BrainFolder, Checklist, PresetCards, WorkplaceFolder } from '@/components/setup/parts';
 import { Button } from '@/components/ui/button';
 import { loadSetup, refreshSetup, setupActions, useSetup } from '@/lib/setup-store';
 import { UPDATES_HEADING_ID } from '@/lib/update-store';
@@ -79,6 +79,14 @@ export function SettingsScreen() {
           <span className="text-sm text-muted">Your Brain, project and answers are kept.</span>
         </div>
         {error ? <InlineAlert message={error} onDismiss={() => setError(null)} title="Could not open setup" tone="error" /> : null}
+      </Section>
+
+      <Section
+        description="One folder for the Brain, every project, and the hive's working copies. New projects are made in it; folders from elsewhere are copied in."
+        id="settings-workplace"
+        title="Workplace"
+      >
+        <WorkplaceFolder state={state} />
       </Section>
 
       <Section

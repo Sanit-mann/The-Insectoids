@@ -160,7 +160,7 @@ describe('the timeline over IPC', () => {
         throw new Error(`unexpected ${method}`);
       },
     };
-    registerHiveIpc({ host: () => host as never, window: () => null, assertTrustedSender: () => {} });
+    registerHiveIpc({ host: () => host as never, window: () => null, assertTrustedSender: () => {}, workplace: () => null });
     const handler = electron.handlers.get(HIVE_IPC.brainTimeline)!;
     expect(handler).toBeTypeOf('function');
 

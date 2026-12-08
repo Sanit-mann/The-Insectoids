@@ -223,6 +223,13 @@ async function rpc(method: HostMethod, params: unknown): Promise<unknown> {
     case 'webhookCall':
       // Validated in main against WebhookCallSchema, and again here (the call carries outside content).
       return hive.webhookCall(WebhookCallSchema.parse(params));
+    case 'setWorkplace': {
+      // 08-D10: the Workplace (or null for setups from before it); checked again in the HiveManager.
+      const dir = (params as { dir?: unknown } | null)?.dir;
+      if (dir !== null && typeof dir !== 'string') throw new Error('setWorkplace needs a dir or null.');
+      hive.setWorkplace(dir);
+      return null;
+    }
     case 'setBackupDir': {
       // Phase 3 A5: checked again in the HiveManager (a non-empty full path).
       const dir = (params as { dir?: unknown } | null)?.dir;

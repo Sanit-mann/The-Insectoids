@@ -116,7 +116,7 @@ test('the first-run setup wizard passes axe at every step, in both themes', asyn
     await win.getByRole('button', { name: 'Get started' }).click();
 
     await expect(step).toContainText('Step 2 of 9');
-    await check(win, 'Setup 2 · Brain folder');
+    await check(win, 'Setup 2 · Workplace');
     await win.getByRole('button', { name: 'Skip for now' }).click();
 
     await expect(step).toContainText('Step 3 of 9');

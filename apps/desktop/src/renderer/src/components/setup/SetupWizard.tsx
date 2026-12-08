@@ -1,15 +1,15 @@
 import type { SetupState } from '@insectoids/shared';
-import { Check, CircleCheck, CircleDashed, FolderOpen, HardDrive, KeyRound, Lock } from 'lucide-react';
+import { Check, CircleCheck, CircleDashed, HardDrive, KeyRound, Lock } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { EnginesPanel } from '@/components/connections/EnginesPanel';
 import { ProvidersTab } from '@/components/connections/ProvidersTab';
 import { VaultTab } from '@/components/connections/VaultTab';
 import { BrandMark } from '@/components/BrandMark';
 import { InlineAlert } from '@/components/kokonutui/inline-alert';
-import { GitInitOffer } from '@/components/queen/GitInitOffer';
+import { ProjectChooser, useWorkplace } from '@/components/queen/ProjectChooser';
 import { useProjectPicker } from '@/components/queen/useProjectPicker';
 import { AboutYou } from '@/components/setup/AboutYou';
-import { BrainFolder, CURRENT_PHASE, Checklist, PresetCards } from '@/components/setup/parts';
+import { CURRENT_PHASE, Checklist, PresetCards, WorkplaceFolder } from '@/components/setup/parts';
 import { SampleGoal } from '@/components/setup/SampleGoal';
 import { LocalModelOffer } from '@/components/settings/LocalModel';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,7 @@ import { refreshSetup, setupActions } from '@/lib/setup-store';
  * Setup in the order of the Onboarding flow table (08; Phase 2 C5): the quick essentials, the optional
  * providers and the optional sample goal. Every step but Welcome can be skipped; skipped items stay on the checklist.
  */
-const STEPS = ['Welcome', 'Brain folder', 'AI engines', 'Providers', 'About you', 'First project', 'Safety', 'First goal', 'Done'] as const;
+const STEPS = ['Welcome', 'Workplace', 'AI engines', 'Providers', 'About you', 'First project', 'Safety', 'First goal', 'Done'] as const;
 const titleId = (n: number): string => `setup-step-${n}-title`;
 
 /**
@@ -61,7 +61,7 @@ export function SetupWizard({ state }: { state: SetupState }) {
 
         <div className="flex flex-col gap-6 rounded-3xl border border-line bg-surface/60 p-5 sm:p-8">
           <WelcomeStep />
-          <BrainStep state={state} />
+          <WorkplaceStep state={state} />
           <EngineStep state={state} />
           <ProvidersStep onOpenEngines={() => setStep(3)} />
           <AboutStep state={state} />
@@ -118,17 +118,33 @@ function WelcomeStep() {
   );
 }
 
-function BrainStep({ state }: { state: SetupState }) {
+/**
+ * Step 2 (08-D10): the Workplace, one folder for the Brain, every project and the hive's files. "Use this folder"
+ * makes the suggested one (or keeps the one chosen) and moves on.
+ */
+function WorkplaceStep({ state }: { state: SetupState }) {
   const { handleNext } = useOnboarding();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const next = async (): Promise<void> => {
+    if (state.workplaceDir) return handleNext();
+    setBusy(true);
+    setError(null);
+    const r = await setupActions.useDefaultWorkplace();
+    setBusy(false);
+    if (!r.ok) setError(r.error);
+    else handleNext();
+  };
   return (
-    <Onboarding.Step aria-labelledby={titleId(2)} className="flex flex-col gap-5" onEnter={handleNext} step={2}>
+    <Onboarding.Step aria-labelledby={titleId(2)} className="flex flex-col gap-5" onEnter={() => void next()} step={2}>
       <StepTitle
-        description="The Brain is the hive's shared memory: decisions, tasks, facts and outcomes. It's a folder on this PC; the default is fine for most people."
+        description="One folder on this PC for everything the hive does: the Brain (its shared memory), each of your projects in a folder of its own, and the hive's working copies, kept apart. The suggested place is fine for most people."
         n={2}
-        title="Where should your Brain live?"
+        title="Where should your Workplace be?"
       />
-      <BrainFolder state={state} />
-      <Onboarding.Navigation nextLabel="Use this folder" onSkip={handleNext} />
+      <WorkplaceFolder compact state={state} />
+      {error ? <InlineAlert message={error} onDismiss={() => setError(null)} title="Could not make the Workplace" tone="error" /> : null}
+      <Onboarding.Navigation busy={busy} busyLabel="Making it…" nextLabel="Use this folder" onNext={() => void next()} onSkip={handleNext} />
     </Onboarding.Step>
   );
 }
@@ -253,11 +269,12 @@ function ProjectStep() {
   const { handleNext } = useOnboarding();
   const { snapshot } = useHive();
   const picker = useProjectPicker();
+  const workplace = useWorkplace();
   const project = snapshot?.project ?? null;
   return (
     <Onboarding.Step aria-labelledby={titleId(6)} className="flex flex-col gap-5" onEnter={handleNext} step={6}>
       <StepTitle
-        description="Pick a project folder for the hive to work on. If it isn't a git repository yet, the app offers to make it one, and says first what that does. Insects only ever work in separate copies of it, and its code is mapped right away with plain code, at no token cost."
+        description="Make a new project in your Workplace, or open a folder you have. A folder from elsewhere is copied in, and one without git is offered to become a repository: each says first what it does. Insects only ever work in separate copies, and the code is mapped right away with plain code, at no token cost."
         n={6}
         title="Your first project (optional)"
       />
@@ -270,14 +287,7 @@ function ProjectStep() {
           <code className="break-all font-mono text-[13px] text-muted">{project.path}</code>
         </div>
       ) : null}
-      <GitInitOffer picker={picker} />
-      <div className="flex flex-wrap gap-2.5">
-        <Button disabled={picker.picking || picker.initializing} onClick={() => void picker.pick()} variant="outline">
-          <FolderOpen aria-hidden="true" />
-          {picker.picking ? 'Choosing…' : project ? 'Choose a different folder…' : 'Choose project folder…'}
-        </Button>
-      </div>
-      {picker.error ? <InlineAlert message={picker.error} onDismiss={picker.clearError} title="Could not use that folder" tone="error" /> : null}
+      <ProjectChooser picker={picker} workplace={workplace} />
       <Onboarding.Navigation onSkip={handleNext} skipLabel="Later" />
     </Onboarding.Step>
   );

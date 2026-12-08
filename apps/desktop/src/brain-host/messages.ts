@@ -62,6 +62,7 @@ export type HostMethod =
    */
   | 'e2eSeedRecords'
   | 'e2eSeedLocalRuns'
+  | 'setWorkplace'
   // Library screen (Phase 2 C1): the castes and the catalog, read-only.
   | 'libraryCastes'
   | 'librarySearch'

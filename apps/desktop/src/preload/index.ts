@@ -41,6 +41,8 @@ import {
   type InsectoidsApi,
   PickProjectResultSchema,
   InitProjectResultSchema,
+  CopyProjectResultSchema,
+  WorkplaceViewSchema,
   SETUP_IPC,
   type SetupApi,
   SetupResultSchema,
@@ -114,6 +116,10 @@ const hive: HiveApi = {
   dismissProjectOffer: async () => {
     await invoke(HIVE_IPC.dismissProjectOffer);
   },
+  // Only the name goes to main; the folder is made inside the Workplace, nowhere else.
+  newProject: async (name) => InitProjectResultSchema.parse(await invoke(HIVE_IPC.newProject, String(name))),
+  copyProject: async () => CopyProjectResultSchema.parse(await invoke(HIVE_IPC.copyProject)),
+  workplace: async () => WorkplaceViewSchema.parse(await invoke(HIVE_IPC.workplace)),
   onEvent: (listener) => {
     const handler = (_e: IpcRendererEvent, raw: unknown): void => {
       const parsed = HivePushSchema.safeParse(raw);
@@ -130,6 +136,8 @@ const setup: SetupApi = {
   state: async () => SetupStateSchema.parse(await invoke(SETUP_IPC.state)),
   pickBrainFolder: async () => SetupResultSchema.parse(await invoke(SETUP_IPC.pickBrainFolder)),
   useDefaultBrainFolder: async () => SetupResultSchema.parse(await invoke(SETUP_IPC.useDefaultBrainFolder)),
+  pickWorkplace: async () => SetupResultSchema.parse(await invoke(SETUP_IPC.pickWorkplace)),
+  useDefaultWorkplace: async () => SetupResultSchema.parse(await invoke(SETUP_IPC.useDefaultWorkplace)),
   setPreset: async (preset) => SetupResultSchema.parse(await invoke(SETUP_IPC.setPreset, preset)),
   setKeepAwake: async (enabled) => SetupResultSchema.parse(await invoke(SETUP_IPC.setKeepAwake, enabled)),
   setNotifications: async (enabled) => SetupResultSchema.parse(await invoke(SETUP_IPC.setNotifications, enabled)),

@@ -9,6 +9,8 @@ import { PRESETS, type Preset, PresetSchema } from '@insectoids/shared';
 export interface AppSettings {
   /** Absent = the default Brain folder (<userData>/brain). */
   brainDir?: string;
+  /** The Workplace (08-D10): the Brain, every project and the hive's files. Absent = not chosen yet (older setups). */
+  workplaceDir?: string;
   preset: Preset;
   onboarding: { completedAt?: number };
   /** The sample goal on the practice project (Onboarding 08-D8; Phase 2 C5), once started. */
@@ -44,6 +46,7 @@ export function parseAppSettings(raw: unknown): AppSettings {
   const ob = typeof o['onboarding'] === 'object' && o['onboarding'] !== null ? (o['onboarding'] as Record<string, unknown>) : {};
   const completedAt = ob['completedAt'];
   const brainDir = o['brainDir'];
+  const workplaceDir = o['workplaceDir'];
   const prev = o['previousProject'];
   const sample = parseSample(o['sample']);
   const webhookSecrets = parseWebhookSecrets(o['webhookSecrets']);
@@ -51,6 +54,7 @@ export function parseAppSettings(raw: unknown): AppSettings {
   const exportDir = o['exportDir'];
   return {
     ...(typeof brainDir === 'string' && brainDir.length > 0 ? { brainDir } : {}),
+    ...(typeof workplaceDir === 'string' && workplaceDir.length > 0 && isAbsolute(workplaceDir) ? { workplaceDir } : {}),
     preset: preset.success ? preset.data : 'balanced',
     onboarding: typeof completedAt === 'number' && Number.isFinite(completedAt) ? { completedAt } : {},
     ...(sample ? { sample } : {}),

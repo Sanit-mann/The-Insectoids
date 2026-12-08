@@ -35,6 +35,9 @@ import {
   HiveCommandSchema,
   HiveSnapshotSchema,
   InitProjectResultSchema,
+  CopyProjectResultSchema,
+  type ProjectCopyPreview,
+  WorkplaceViewSchema,
   PickProjectResultSchema,
   ProjectViewSchema,
 } from '@insectoids/shared';
@@ -42,6 +45,7 @@ import type { BrainClient } from '@insectoids/brain-service';
 import type { BrainHost } from './brain-host';
 import { EngineInstaller, fakeInstallDeps, hasToolOnPath, runPlan } from './engine-install';
 import { commitIdentity, folderState, initProject, previewInit } from './project-init';
+import { copyProject, createProject, ensureWorkplace, inWorkplace, listProjects, previewCopy, workplaceRefusal } from './workplace';
 
 interface Deps {
   host: () => BrainHost | null;
@@ -51,6 +55,8 @@ interface Deps {
   push?: (p: HivePush) => void;
   /** A cadence was deleted (Phase 3 A4: its webhook secret goes too). */
   cadenceDeleted?: (id: string) => void;
+  /** The Workplace (08-D10), or null for setups from before it (projects then open where they are). */
+  workplace: () => string | null;
 }
 
 /** Same rule as every id in the hive contract. */
@@ -209,36 +215,63 @@ export function registerHiveIpc(d: Deps): void {
     return LibraryImportResultSchema.parse(await host().call('libraryImport', { path }));
   });
 
-  // Any folder as a project. A git repository opens as before; a folder that isn't one (or has no first commit) gets
-  // an offer, worked out here and remembered here: the window only ever says yes to the folder it was offered.
-  // An offer lasts until the user answers it, picks again, dismisses it, or 10 minutes pass.
+  // Any folder as a project, and the Workplace (Onboarding 08-D10). Main works out every offer and remembers it; the
+  // window only ever says yes to what it was offered (or gives a new project's name). An offer lasts until the user
+  // answers it, picks again, dismisses it, or 10 minutes pass.
+  const OFFER_MS = 10 * 60_000;
   let offered: { path: string; preview: ReturnType<typeof previewInit>; until: number } | null = null;
+  let copyOffer: { preview: ProjectCopyPreview; until: number } | null = null;
   const pickTest = process.env['INSECTOIDS_E2E'] === '1' ? process.env['INSECTOIDS_E2E_PICK_PROJECT'] : undefined;
   const openProject = async (path: string) => {
     const r = CommandResultSchema.parse(await host().call('command', { type: 'setProject', path }));
     if (!r.ok) throw new Error(r.error);
     return ProjectViewSchema.parse(await host().call('project'));
   };
+  /** A folder to open in place: a git repository opens; any other folder gets the "make it a repository" offer. */
+  const openOrOffer = async (path: string) => {
+    const state = await folderState(path);
+    if (state.state === 'repo') return { project: await openProject(path) };
+    const preview = previewInit(state.state === 'no-commits' ? state.top : path, state.state);
+    if (!preview.refused) offered = { path: preview.path, preview, until: Date.now() + OFFER_MS };
+    // The window sees the preview; the full list of secret files stays in main (zod drops the extra key).
+    return { needsGitInit: true as const, preview, commitAs: await commitIdentity(preview.path) };
+  };
+  const wordsOf = (err: unknown): string => (err instanceof Error ? err.message.split('\n').filter(Boolean).slice(-2).join(' ') : String(err));
+
   handle(HIVE_IPC.pickProject, async () => {
     offered = null;
+    copyOffer = null;
     let path = pickTest;
     if (!path) {
       const win = d.window();
-      const options = { title: 'Choose your project folder', properties: ['openDirectory' as const, 'createDirectory' as const] };
+      const wp = d.workplace();
+      const options = {
+        title: wp ? 'Choose a project folder (one outside the Workplace is copied in first)' : 'Choose your project folder',
+        properties: ['openDirectory' as const, 'createDirectory' as const],
+        ...(wp ? { defaultPath: wp } : {}),
+      };
       const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
       if (res.canceled || !res.filePaths[0]) return null;
       path = res.filePaths[0];
     }
-    const state = await folderState(path);
-    if (state.state === 'repo') return PickProjectResultSchema.parse(await openProject(path));
-    const preview = previewInit(state.state === 'no-commits' ? state.top : path, state.state);
-    if (!preview.refused) offered = { path: preview.path, preview, until: Date.now() + 10 * 60_000 };
-    // The window sees the preview; the full list of secret files stays in main (zod drops the extra key).
-    return PickProjectResultSchema.parse({ needsGitInit: true, preview, commitAs: await commitIdentity(preview.path) });
+    const wp = d.workplace();
+    if (wp) {
+      const refused = workplaceRefusal(path, wp);
+      if (refused) throw new Error(refused);
+      if (!inWorkplace(path, wp)) {
+        // From outside: offered to be copied in (the original is never touched).
+        const preview = await previewCopy(path, wp);
+        if (!preview.refused) copyOffer = { preview, until: Date.now() + OFFER_MS };
+        return PickProjectResultSchema.parse({ needsCopy: true, preview });
+      }
+    }
+    const r = await openOrOffer(path);
+    return PickProjectResultSchema.parse('project' in r ? r.project : r);
   });
   // "Not this folder": the offer is withdrawn here too, so it can't be acted on later.
   handle(HIVE_IPC.dismissProjectOffer, async () => {
     offered = null;
+    copyOffer = null;
     return null;
   });
   handle(HIVE_IPC.initProject, async () => {
@@ -248,13 +281,50 @@ export function registerHiveIpc(d: Deps): void {
     try {
       await initProject(o.path, o.preview);
     } catch (err) {
-      const msg = err instanceof Error ? err.message.split('\n').filter(Boolean).slice(-2).join(' ') : String(err);
-      return InitProjectResultSchema.parse({ ok: false, error: `Git couldn't make ${o.path} a repository: ${msg}` });
+      return InitProjectResultSchema.parse({ ok: false, error: `Git couldn't make ${o.path} a repository: ${wordsOf(err)}` });
     }
     try {
       return InitProjectResultSchema.parse({ ok: true, project: await openProject(o.path) });
     } catch (err) {
-      return InitProjectResultSchema.parse({ ok: false, error: err instanceof Error ? err.message : String(err) });
+      return InitProjectResultSchema.parse({ ok: false, error: wordsOf(err) });
     }
+  });
+  handle(HIVE_IPC.copyProject, async () => {
+    const o = copyOffer && copyOffer.until > Date.now() ? copyOffer : null;
+    if (!o) return CopyProjectResultSchema.parse({ ok: false, error: 'Choose the folder again first.' });
+    copyOffer = null;
+    let dest: string;
+    try {
+      dest = await copyProject(o.preview);
+    } catch (err) {
+      return CopyProjectResultSchema.parse({ ok: false, error: `${o.preview.source} couldn't be copied into the Workplace: ${wordsOf(err)}` });
+    }
+    try {
+      const r = await openOrOffer(dest);
+      return CopyProjectResultSchema.parse('project' in r ? { ok: true, project: r.project } : { ok: true, ...r });
+    } catch (err) {
+      return CopyProjectResultSchema.parse({ ok: false, error: wordsOf(err) });
+    }
+  });
+  handle(HIVE_IPC.newProject, async (arg) => {
+    const wp = d.workplace();
+    if (!wp) return InitProjectResultSchema.parse({ ok: false, error: 'Choose a Workplace folder first (Settings → Workplace).' });
+    const name = typeof arg === 'string' ? arg.slice(0, 200) : '';
+    let dir: string;
+    try {
+      ensureWorkplace(wp);
+      dir = await createProject(name, wp);
+    } catch (err) {
+      return InitProjectResultSchema.parse({ ok: false, error: wordsOf(err) });
+    }
+    try {
+      return InitProjectResultSchema.parse({ ok: true, project: await openProject(dir) });
+    } catch (err) {
+      return InitProjectResultSchema.parse({ ok: false, error: wordsOf(err) });
+    }
+  });
+  handle(HIVE_IPC.workplace, async () => {
+    const wp = d.workplace();
+    return WorkplaceViewSchema.parse({ dir: wp, projects: wp ? listProjects(wp) : [] });
   });
 }

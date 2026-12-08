@@ -25,8 +25,11 @@ export function buildChecklist(i: {
   sampleStarted?: boolean;
   /** A free local model is set up and switched on (Phase 5 A5, 08-D9). */
   localModel?: boolean;
+  /** The Workplace is chosen (08-D10). */
+  workplace?: boolean;
 }): ChecklistItem[] {
   return [
+    { id: 'workplace', label: 'Choose your Workplace folder (the Brain and every project live in it)', done: i.workplace ?? false, phase: 5 },
     { id: 'brain', label: 'Choose where the Brain lives', done: i.completed, phase: 1 },
     { id: 'engine', label: 'Connect at least one AI engine', done: i.engineReady, phase: 1 },
     { id: 'about', label: 'Tell the hive about you', done: i.aboutAnswered > 0, phase: 1 },

@@ -2,7 +2,7 @@
 
 **Status:** Finalized (2026-11-12)
 **Created:** 2026-11-12
-**Last updated:** 2026-11-12
+**Last updated:** 2026-12-08
 
 ---
 
@@ -77,6 +77,21 @@ Setup can be **rerun from Settings**, and any skipped step stays on a "finish se
   5. **Check that it works:** a short speed test and one tool call. Too slow or failing → offer the next smaller model.
   6. **Add it as a provider** (Ollama through OpenCode), with a sensible context length for the PC.
   The Treasurer already sends light work to the free model first and moves a card to a stronger engine when it struggles (02-D9); its learning shows which work the local model really handles. The model can be removed or swapped from Settings. Goal: less money and fewer subscription limits spent on work a local model can do.
+- **D10 (2026-12-08, the user's design) — One Workplace folder holds the Brain, every project, and the hive's files for them.**
+  ```
+  Workplace\
+    Brain\              the hive's memory (01-D4)
+    Project 1\          the project's own files, a git repository
+    Project 2\
+    .hive\              the hive's files, per project (hidden; never inside a project folder)
+      Project 1\        insects' working copies (git worktrees)
+  ```
+  1. **Setup asks for the Workplace folder** (step 2, replacing "Brain folder"). The Brain goes in `Workplace\Brain` with no second question; Settings can still move the Brain. The default Workplace is a folder named "The Insectoids" in the user's Documents.
+  2. **New project:** the user types a name; the app makes `Workplace\<name>`, makes it a git repository with an empty first commit, and opens it. Names are checked first: not empty, no characters Windows forbids, not a name already in the Workplace.
+  3. **A folder from outside the Workplace** is offered to be **copied in** as `Workplace\<its name>`, and the hive works on the copy; the original is never touched. The offer says how many files and how much space first, and what isn't copied: dependency and build folders (`node_modules`, `dist`, …; they can be rebuilt). A git repository is copied with its history (`git clone`, so committed work and branches come along; uncommitted changes are named in the offer, since a clone doesn't carry them). A plain folder is copied, then gets the "make it a git repository" offer.
+  4. **The hive's files for a project** (insects' working copies) live in `Workplace\.hive\<project>\`, so the project folder holds only its own files and `git status` stays clean. Each engine's run folders aren't a project's, so they stay in the app's data folder.
+  6. **Built 2026-12-08 (v0.0.5):** step 2 "Workplace" ("Use this folder" makes the suggested one); "New project" and "Open a folder…" in setup's project step and on the Queen screen ("Change project"); the copy-in offer (a git clone with its history, or a plain copy without dependency and build folders, then the git offer); Settings → Workplace; a "Choose your Workplace folder" checklist item for earlier setups. Picking the Workplace itself, its Brain or `.hive` as a project is refused.
+  5. **Users from before D10** keep what they have: a Brain and projects that already exist stay where they are and keep working, and their working copies stay where they were (moving them would lose track of open cards). The "finish setup" checklist offers to choose a Workplace; from then on new projects go there.
 
 ## Change log
 
@@ -84,3 +99,4 @@ Setup can be **rerun from Settings**, and any skipped step stays on a "finish se
 - 2026-11-12 — User accepted all suggestions → D2–D8. The draft flow is now the agreed flow, with steps 2, 4, 6 (beyond the free scan) and 8's tour moved to the checklist where skipped.
 - 2026-11-12 — **Finalized by user.** Further changes go through a new change-log entry.
 - 2026-11-15 — D9 added (the user's suggestion, planned for Phase 5): set up a free local model during setup: download Ollama with consent, read the PC's hardware, pick a model from the app's tested list, download it with a yes, check it works, add it as a provider.
+- 2026-12-08 — D10 added (the user's design): a Workplace folder holds the Brain, every project and the hive's files (`.hive`). Setup asks for the Workplace; new projects are made inside it by name; outside folders are offered to be copied in; existing Brains and projects stay where they are.
