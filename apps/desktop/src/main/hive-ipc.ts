@@ -34,11 +34,14 @@ import {
   HIVE_IPC,
   HiveCommandSchema,
   HiveSnapshotSchema,
+  InitProjectResultSchema,
+  PickProjectResultSchema,
   ProjectViewSchema,
 } from '@insectoids/shared';
 import type { BrainClient } from '@insectoids/brain-service';
 import type { BrainHost } from './brain-host';
 import { EngineInstaller, fakeInstallDeps, hasToolOnPath, runPlan } from './engine-install';
+import { commitIdentity, folderState, initProject, previewInit } from './project-init';
 
 interface Deps {
   host: () => BrainHost | null;
@@ -206,14 +209,52 @@ export function registerHiveIpc(d: Deps): void {
     return LibraryImportResultSchema.parse(await host().call('libraryImport', { path }));
   });
 
-  handle(HIVE_IPC.pickProject, async () => {
-    const win = d.window();
-    const options = { title: 'Choose your project folder', properties: ['openDirectory' as const] };
-    const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
-    const path = res.filePaths[0];
-    if (res.canceled || !path) return null;
+  // Any folder as a project. A git repository opens as before; a folder that isn't one (or has no first commit) gets
+  // an offer, worked out here and remembered here: the window only ever says yes to the folder it was offered.
+  // An offer lasts until the user answers it, picks again, dismisses it, or 10 minutes pass.
+  let offered: { path: string; preview: ReturnType<typeof previewInit>; until: number } | null = null;
+  const pickTest = process.env['INSECTOIDS_E2E'] === '1' ? process.env['INSECTOIDS_E2E_PICK_PROJECT'] : undefined;
+  const openProject = async (path: string) => {
     const r = CommandResultSchema.parse(await host().call('command', { type: 'setProject', path }));
     if (!r.ok) throw new Error(r.error);
-    return ProjectViewSchema.nullable().parse(await host().call('project'));
+    return ProjectViewSchema.parse(await host().call('project'));
+  };
+  handle(HIVE_IPC.pickProject, async () => {
+    offered = null;
+    let path = pickTest;
+    if (!path) {
+      const win = d.window();
+      const options = { title: 'Choose your project folder', properties: ['openDirectory' as const, 'createDirectory' as const] };
+      const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+      if (res.canceled || !res.filePaths[0]) return null;
+      path = res.filePaths[0];
+    }
+    const state = await folderState(path);
+    if (state.state === 'repo') return PickProjectResultSchema.parse(await openProject(path));
+    const preview = previewInit(state.state === 'no-commits' ? state.top : path, state.state);
+    if (!preview.refused) offered = { path: preview.path, preview, until: Date.now() + 10 * 60_000 };
+    // The window sees the preview; the full list of secret files stays in main (zod drops the extra key).
+    return PickProjectResultSchema.parse({ needsGitInit: true, preview, commitAs: await commitIdentity(preview.path) });
+  });
+  // "Not this folder": the offer is withdrawn here too, so it can't be acted on later.
+  handle(HIVE_IPC.dismissProjectOffer, async () => {
+    offered = null;
+    return null;
+  });
+  handle(HIVE_IPC.initProject, async () => {
+    const o = offered && offered.until > Date.now() ? offered : null;
+    if (!o) return InitProjectResultSchema.parse({ ok: false, error: 'Choose the folder again first.' });
+    offered = null;
+    try {
+      await initProject(o.path, o.preview);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.split('\n').filter(Boolean).slice(-2).join(' ') : String(err);
+      return InitProjectResultSchema.parse({ ok: false, error: `Git couldn't make ${o.path} a repository: ${msg}` });
+    }
+    try {
+      return InitProjectResultSchema.parse({ ok: true, project: await openProject(o.path) });
+    } catch (err) {
+      return InitProjectResultSchema.parse({ ok: false, error: err instanceof Error ? err.message : String(err) });
+    }
   });
 }

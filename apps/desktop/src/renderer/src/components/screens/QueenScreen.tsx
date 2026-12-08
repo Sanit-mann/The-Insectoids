@@ -8,6 +8,7 @@ import { InlineAlert } from '@/components/kokonutui/inline-alert';
 import { useContainerStatus } from '@/components/containers/useContainerStatus';
 import { notReadyWords } from '@/components/containers/words';
 import { GoalThread } from '@/components/queen/GoalThread';
+import { GitInitOffer } from '@/components/queen/GitInitOffer';
 import { useProjectPicker } from '@/components/queen/useProjectPicker';
 import { BrandMark } from '@/components/BrandMark';
 import { refresh, runCommand, useHive } from '@/lib/hive-store';
@@ -108,6 +109,7 @@ export function QueenScreen() {
           primary={{ label: picker.picking ? 'Opening…' : 'Choose project folder', onClick: () => void picker.pick(), icon: FolderOpen }}
           title="Choose a project for the hive"
         />
+        <GitInitOffer picker={picker} />
         {picker.error && <InlineAlert message={picker.error} onDismiss={picker.clearError} title="That folder can't be used" tone="error" />}
       </div>
     );
@@ -215,6 +217,7 @@ export function QueenScreen() {
               </span>
             </p>
           )}
+          <GitInitOffer picker={picker} />
           {picker.error && <InlineAlert message={picker.error} onDismiss={picker.clearError} title="That folder can't be used" tone="error" />}
         </div>
       </div>

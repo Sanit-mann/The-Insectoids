@@ -45,8 +45,15 @@ export const HIVE_IPC = {
   cadenceRuns: 'hive:cadence-runs',
   /** The "while you were away" digest (Phase 3 B1). */
   digest: 'hive:digest',
-  /** Opens the folder picker in main; returns the chosen project or null if cancelled. */
+  /**
+   * Opens the folder picker in main; returns the chosen project, the offer to make the folder a git repository
+   * (PickProjectResult), or null if cancelled.
+   */
   pickProject: 'hive:pick-project',
+  /** The user said yes to the offer: main makes the folder it just offered (never a path from the window) a git repository and opens it. */
+  initProject: 'hive:init-project',
+  /** The user turned the offer down ("Not this folder"): main forgets it. */
+  dismissProjectOffer: 'hive:dismiss-project-offer',
   /** main -> renderer push. */
   event: 'hive:event',
 } as const;
@@ -64,6 +71,47 @@ export const ProjectViewSchema = z.object({
   branch: z.string().nullable(),
 });
 export type ProjectView = z.infer<typeof ProjectViewSchema>;
+
+/**
+ * Any folder as a project: what making the picked folder a git repository (or giving it a first commit) would do,
+ * shown before the user says yes. Nothing in the folder changes until then.
+ */
+export const ProjectInitPreviewSchema = z.object({
+  path: z.string(),
+  /** 'not-git': no repository yet (git init, then a first commit); 'no-commits': a repository without a first commit. */
+  state: z.enum(['not-git', 'no-commits']),
+  /** Files the first commit would hold, and their size in bytes. */
+  files: z.number().int().nonnegative(),
+  bytes: z.number().nonnegative(),
+  /** What stays on disk but out of git (listed in git's own `.git/info/exclude`, not in a new file of yours). */
+  leftOut: z.object({
+    /** Dependency and build folders found (node_modules, dist, …), with how many files each holds. */
+    folders: z.array(z.object({ name: z.string(), files: z.number().int().nonnegative() })),
+    /** Secret-looking files (by name or by content): the first few, and how many in all. */
+    secrets: z.array(z.string()),
+    secretCount: z.number().int().nonnegative(),
+  }),
+  /** Why this folder can't be used as a whole (the home folder, a drive root, too many files), or null. */
+  refused: z.string().nullable(),
+});
+export type ProjectInitPreview = z.infer<typeof ProjectInitPreviewSchema>;
+
+/** The folder picker's answer: the opened project, the offer to make the folder a git repository, or null (cancelled). */
+export const PickProjectResultSchema = z
+  .union([
+    ProjectViewSchema,
+    z.object({
+      needsGitInit: z.literal(true),
+      preview: ProjectInitPreviewSchema,
+      /** Who the first commit is by: the user's own git name and email, or null for the hive's ("The Insectoids"). */
+      commitAs: z.string().nullable(),
+    }),
+  ])
+  .nullable();
+export type PickProjectResult = z.infer<typeof PickProjectResultSchema>;
+
+export const InitProjectResultSchema = z.union([z.object({ ok: z.literal(true), project: ProjectViewSchema }), z.object({ ok: z.literal(false), error: z.string() })]);
+export type InitProjectResult = z.infer<typeof InitProjectResultSchema>;
 
 export const EngineViewSchema = z.object({
   /** fake = scripted test engine (e2e and demos without tokens). */
@@ -1218,7 +1266,11 @@ export interface HiveApi {
    * Output streams as 'install-output' pushes; the engine is checked again at the end.
    */
   engineInstall(engineId: string): Promise<EngineInstallResult>;
-  pickProject(): Promise<ProjectView | null>;
+  pickProject(): Promise<PickProjectResult>;
+  /** Makes the folder the last pickProject offered a git repository with a first commit, and opens it. */
+  initProject(): Promise<InitProjectResult>;
+  /** Withdraws the offer the last pickProject made. */
+  dismissProjectOffer(): Promise<void>;
   /** Returns an unsubscribe function. */
   onEvent(listener: (e: HivePush) => void): () => void;
 }

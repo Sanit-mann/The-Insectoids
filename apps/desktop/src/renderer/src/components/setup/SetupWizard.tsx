@@ -6,6 +6,7 @@ import { ProvidersTab } from '@/components/connections/ProvidersTab';
 import { VaultTab } from '@/components/connections/VaultTab';
 import { BrandMark } from '@/components/BrandMark';
 import { InlineAlert } from '@/components/kokonutui/inline-alert';
+import { GitInitOffer } from '@/components/queen/GitInitOffer';
 import { useProjectPicker } from '@/components/queen/useProjectPicker';
 import { AboutYou } from '@/components/setup/AboutYou';
 import { BrainFolder, CURRENT_PHASE, Checklist, PresetCards } from '@/components/setup/parts';
@@ -251,12 +252,12 @@ function AboutStep({ state }: { state: SetupState }) {
 function ProjectStep() {
   const { handleNext } = useOnboarding();
   const { snapshot } = useHive();
-  const { pick, picking, error, clearError } = useProjectPicker();
+  const picker = useProjectPicker();
   const project = snapshot?.project ?? null;
   return (
     <Onboarding.Step aria-labelledby={titleId(6)} className="flex flex-col gap-5" onEnter={handleNext} step={6}>
       <StepTitle
-        description="Pick a project folder (a git repository) for the hive to work on. Insects only ever work in separate copies of it, and its code is mapped right away with plain code, at no token cost."
+        description="Pick a project folder for the hive to work on. If it isn't a git repository yet, the app offers to make it one, and says first what that does. Insects only ever work in separate copies of it, and its code is mapped right away with plain code, at no token cost."
         n={6}
         title="Your first project (optional)"
       />
@@ -269,13 +270,14 @@ function ProjectStep() {
           <code className="break-all font-mono text-[13px] text-muted">{project.path}</code>
         </div>
       ) : null}
+      <GitInitOffer picker={picker} />
       <div className="flex flex-wrap gap-2.5">
-        <Button disabled={picking} onClick={() => void pick()} variant="outline">
+        <Button disabled={picker.picking || picker.initializing} onClick={() => void picker.pick()} variant="outline">
           <FolderOpen aria-hidden="true" />
-          {picking ? 'Choosing…' : project ? 'Choose a different folder…' : 'Choose project folder…'}
+          {picker.picking ? 'Choosing…' : project ? 'Choose a different folder…' : 'Choose project folder…'}
         </Button>
       </div>
-      {error ? <InlineAlert message={error} onDismiss={clearError} title="Could not use that folder" tone="error" /> : null}
+      {picker.error ? <InlineAlert message={picker.error} onDismiss={picker.clearError} title="Could not use that folder" tone="error" /> : null}
       <Onboarding.Navigation onSkip={handleNext} skipLabel="Later" />
     </Onboarding.Step>
   );

@@ -39,7 +39,8 @@ import {
   HiveSnapshotSchema,
   IPC,
   type InsectoidsApi,
-  ProjectViewSchema,
+  PickProjectResultSchema,
+  InitProjectResultSchema,
   SETUP_IPC,
   type SetupApi,
   SetupResultSchema,
@@ -107,7 +108,12 @@ const hive: HiveApi = {
   cadenceRuns: async (req) => CadenceRunViewSchema.array().parse(await invoke(HIVE_IPC.cadenceRuns, req)),
   digest: async () => DigestViewSchema.parse(await invoke(HIVE_IPC.digest)),
   engineInstall: async (engineId) => EngineInstallResultSchema.parse(await invoke(HIVE_IPC.engineInstall, engineId)),
-  pickProject: async () => ProjectViewSchema.nullable().parse(await invoke(HIVE_IPC.pickProject)),
+  pickProject: async () => PickProjectResultSchema.parse(await invoke(HIVE_IPC.pickProject)),
+  // No path goes to main: it makes the folder it just offered a repository.
+  initProject: async () => InitProjectResultSchema.parse(await invoke(HIVE_IPC.initProject)),
+  dismissProjectOffer: async () => {
+    await invoke(HIVE_IPC.dismissProjectOffer);
+  },
   onEvent: (listener) => {
     const handler = (_e: IpcRendererEvent, raw: unknown): void => {
       const parsed = HivePushSchema.safeParse(raw);
