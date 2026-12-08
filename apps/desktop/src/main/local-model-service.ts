@@ -135,6 +135,24 @@ export class LocalModelService {
     this.#opencode = await this.#d.opencode().catch(() => null);
   }
 
+  #hiveTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * The hive changed (its engines were checked, or the Brain restarted): OpenCode's state is read again, and the window
+   * hears of it if it moved. The first overview can come before the hive has looked at its engines (seen on a slow CI
+   * runner), and the OpenCode note must not stay stuck on what it was then.
+   */
+  hiveChanged(): void {
+    if (this.#hiveTimer) return;
+    this.#hiveTimer = setTimeout(() => {
+      this.#hiveTimer = null;
+      const before = JSON.stringify(this.#opencode);
+      void this.#readOpenCode().then(() => {
+        if (JSON.stringify(this.#opencode) !== before) this.push();
+      });
+    }, 300);
+  }
+
   /** Builds the overview from what is known now (no slow calls). */
   #build(): LocalModelOverview {
     const hw = this.#hw;

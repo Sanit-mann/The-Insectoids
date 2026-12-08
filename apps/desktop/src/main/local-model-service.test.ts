@@ -62,6 +62,7 @@ let ollama: { state: OllamaState; url: string; recheck: () => Promise<OllamaStat
 let providers: ProvidersStore;
 let engineChecks: number;
 let pushed: LocalModelOverview[];
+let opencodeCard: { state: string; message: string } | null;
 
 async function startFake(env: Record<string, string> = {}): Promise<void> {
   fake = createFakeOllama({ FAKE_OLLAMA_PULL_MS: '30', ...env });
@@ -75,6 +76,7 @@ beforeEach(async () => {
   providers = new ProvidersStore({ dir });
   engineChecks = 0;
   pushed = [];
+  opencodeCard = { state: 'signed-out', message: 'Add an API provider…' };
   ollama = {
     state: ollamaState({}),
     get url() {
@@ -114,7 +116,7 @@ function service(): LocalModelService {
     today: () => '2026-12-01',
     dir,
     fetch: (i, init) => fetch(i, init),
-    opencode: async () => ({ state: 'signed-out', message: 'Add an API provider…' }),
+    opencode: async () => opencodeCard,
     recheckEngines: async () => {
       engineChecks++;
     },
@@ -137,6 +139,24 @@ describe('the offer', () => {
     expect(o.options.find((x) => x.model === 'mimo-v2.6:9b')?.checked).toBe(false);
     expect(o.installed).toEqual([{ name: 'qwen3:8b', sizeBytes: 5_200_000_000, appCopy: false, inUse: false }]);
     expect(o).toMatchObject({ current: null, opencode: { state: 'signed-out' }, ollama: { status: 'running' } });
+  });
+});
+
+describe('OpenCode, checked after the offer was read', () => {
+  it('reads OpenCode again when the hive changes, and the window hears of it only when it moved', async () => {
+    opencodeCard = null; // the hive hasn't looked at its engines yet
+    const svc = service();
+    expect((await svc.overview()).opencode).toBeNull();
+    opencodeCard = { state: 'missing', message: 'OpenCode isn’t installed.' };
+    pushed.length = 0;
+    svc.hiveChanged();
+    svc.hiveChanged(); // a burst of changes reads once
+    await new Promise((r) => setTimeout(r, 700));
+    expect(pushed.at(-1)?.opencode).toEqual({ state: 'missing', message: 'OpenCode isn’t installed.' });
+    const count = pushed.length;
+    svc.hiveChanged();
+    await new Promise((r) => setTimeout(r, 700));
+    expect(pushed).toHaveLength(count);
   });
 });
 

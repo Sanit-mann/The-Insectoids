@@ -319,6 +319,8 @@ function forwardPush(push: HivePush): void {
     scheduleTrayUpdate();
     // A cadence may have been added or removed, or the Brain (re)started: listen only while the project has webhooks.
     webhooks?.refresh();
+    // The engines may have been checked: the local model's OpenCode note follows.
+    localModel?.hiveChanged();
   }
 }
 

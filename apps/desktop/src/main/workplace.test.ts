@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -107,6 +107,15 @@ describe('copying a folder in', () => {
     const p = await previewCopy(src, wp, { git });
     expect(p).toMatchObject({ source: src, name: 'my-app', target: join(wp, 'my-app'), files: 2, git: { branch: 'main', uncommitted: 1 }, refused: null });
     expect(existsSync(join(wp, 'my-app'))).toBe(false); // looking copies nothing
+  });
+
+  it('knows a repository reached through a link is its own folder (macOS: /var is /private/var, where git reports it)', async () => {
+    const src = repo();
+    const link = join(root, 'linked');
+    symlinkSync(join(root, 'outside'), link, 'junction');
+    const p = await previewCopy(join(link, 'my-app'), wp, { git });
+    expect(p).toMatchObject({ name: 'my-app', files: 2, git: { branch: 'main' }, refused: null });
+    expect(src).not.toBe(p.source);
   });
 
   it('clones a repository with its history and branches; the original is untouched', async () => {

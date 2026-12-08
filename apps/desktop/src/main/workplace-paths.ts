@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
 
 /**
@@ -8,9 +9,18 @@ import path from 'node:path';
 export const BRAIN_FOLDER = 'Brain';
 export const HIVE_FOLDER = '.hive';
 
-/** Same folder? (case ignored on Windows and macOS, as their disks do.) */
+/** A folder's real path when it exists (links followed, as git reports them: macOS's /var is /private/var), else as given. */
+const real = (p: string): string => {
+  try {
+    return realpathSync.native(p);
+  } catch {
+    return path.resolve(p);
+  }
+};
+
+/** Same folder? (links followed; case ignored on Windows and macOS, as their disks do.) */
 export const sameDir = (a: string, b: string): boolean => {
-  const n = (p: string): string => (process.platform === 'win32' || process.platform === 'darwin' ? path.resolve(p).toLowerCase() : path.resolve(p));
+  const n = (p: string): string => (process.platform === 'win32' || process.platform === 'darwin' ? real(p).toLowerCase() : real(p));
   return n(a) === n(b);
 };
 
