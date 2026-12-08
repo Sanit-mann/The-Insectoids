@@ -52,7 +52,9 @@ async function fakeServer(): Promise<Fake> {
     }
     if (fake.mode === 'drop-half') {
       res.writeHead(200, { 'content-length': BODY.length });
-      res.write(BODY.subarray(0, 120_000), () => res.destroy());
+      // Cut the connection a moment after the first half has gone out: cut at once, Linux and macOS can drop the
+      // half too, and then there's nothing to resume from (seen on CI, 2026-12-08).
+      res.write(BODY.subarray(0, 120_000), () => setTimeout(() => res.destroy(), 150));
       return;
     }
     res.writeHead(200);
